@@ -1,6 +1,7 @@
 #import "KBDock.h"
 #import "KBDockBar.h"
 #import "KBButtons.h"
+#import <objc/runtime.h>
 #import <os/log.h>
 #import <substrate.h>
 
@@ -12,39 +13,62 @@ static os_log_t KBLog(void) {
 
 static void *kBarKey;
 static void *kFingerprintKey;
-static __weak UIView *gActiveHost;
-static BOOL gKeyboardVisible;
 static void *kAppliedKey;
-static NSString *gFingerprint;
+static BOOL gKeyboardVisible;
+static UIWindow *gOverlay;
+static KBDockBar *gBar;
 
-static NSString *KBFingerprint(KBStyle s) {
-    NSArray<NSArray<NSString *> *> *rows = KBActionRows();
+@interface KBOverlayWindow : UIWindow
+@end
+@implementation KBOverlayWindow
+- (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)canBecomeFocused { return NO; }
+@end
+
+static UIWindowScene *KBScene(void) {
+    UIApplication *app = [UIApplication sharedApplication];
+    UIWindowScene *fallback = nil;
+    for (UIScene *sc in app.connectedScenes) {
+        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene *ws = (UIWindowScene *)sc;
+        if (ws.activationState == UISceneActivationStateForegroundActive) return ws;
+        if (fallback == nil) fallback = ws;
+    }
+    return fallback;
+}
+
+static NSString *KBFingerprint(KBStyle s, BOOL dark) {
     return [@[@(s.btnW), @(s.btnH), @(s.rows), @(s.radius), @(s.iconSize), @(s.fontSize),
-             @(s.bold), @(s.hideGlobeMic), @(s.useIcons), @(s.enabled),
-             s.bgColor.description ?: @"-", s.borderColor.description ?: @"-",
-             s.textColor.description ?: @"-", [rows componentsJoinedByString:@"/"]]
+             @(s.bold), @(s.hideGlobeMic), @(s.hideDictation), @(s.useIcons),
+             @(s.offsetX), @(s.offsetY), @(dark), s.bgColor.description ?: @"-",
+             s.borderColor.description ?: @"-", s.textColor.description ?: @"-"]
         componentsJoinedByString:@"|"];
 }
 
-static CGFloat KBStripHeight(UIView *host, UIView **outRemote) {
-    CGFloat remoteH = 0;
-    UIView *remote = nil;
-    UIView *dock = nil;
-    for (UIView *s in host.subviews) {
-        NSString *cn = NSStringFromClass([s class]);
-        if ([cn isEqualToString:@"UIKeyboardDockView"]) {
-            dock = s;
-            continue;
-        }
-        if ([cn containsString:@"DockBar"]) continue;
-        if (s.frame.size.height >= remoteH) {
-            remoteH = s.frame.size.height;
-            remote = s;
-        }
+static void KBCollectHosts(UIView *view, NSMutableArray<UIView *> *out) {
+    if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) [out addObject:view];
+    for (UIView *s in view.subviews) KBCollectHosts(s, out);
+}
+
+static NSArray<UIView *> *KBHosts(void) {
+    NSMutableArray<UIView *> *hosts = [NSMutableArray array];
+    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) KBCollectHosts(w, hosts);
     }
-    if (remote == nil && dock != nil) remoteH = host.bounds.size.height - 0;
-    if (outRemote) *outRemote = remote;
-    return host.bounds.size.height - remoteH;
+    return hosts;
+}
+
+/// The keyboard keys view: the tallest child of the input host that is not ours.
+static UIView *KBKeysView(UIView *host) {
+    UIView *best = nil;
+    CGFloat bestH = 0;
+    for (UIView *s in host.subviews) {
+        if ([s isKindOfClass:[KBDockBar class]]) continue;
+        if ([NSStringFromClass([s class]) isEqualToString:@"UIKeyboardDockView"]) continue;
+        if (s.frame.size.height > bestH) { bestH = s.frame.size.height; best = s; }
+    }
+    return best;
 }
 
 static void KBHideDockItems(UIView *host, BOOL hideDictation) {
@@ -55,7 +79,6 @@ static void KBHideDockItems(UIView *host, BOOL hideDictation) {
             if ([NSStringFromClass([item class]) containsString:@"DockItem"]) [items addObject:item];
         }
         for (NSUInteger i = 0; i < items.count; i++) {
-            // The last dock item is the dictation (mic) button.
             if (i == items.count - 1 && !hideDictation) continue;
             items[i].hidden = YES;
             items[i].alpha = 0.0;
@@ -63,130 +86,83 @@ static void KBHideDockItems(UIView *host, BOOL hideDictation) {
     }
 }
 
-static void KBRemoveBar(UIView *host) {
-    KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
-    if (bar) {
-        [bar removeFromSuperview];
-        objc_setAssociatedObject(host, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(host, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+static void KBEnsureOverlay(void) {
+    if (gOverlay != nil) return;
+    UIWindowScene *scene = KBScene();
+    if (scene == nil) return;
+    gOverlay = [[KBOverlayWindow alloc] initWithWindowScene:scene];
+    gOverlay.windowLevel = UIWindowLevelAlert + 500;
+    gOverlay.backgroundColor = [UIColor clearColor];
+    gOverlay.hidden = YES;
+    UIViewController *vc = [[UIViewController alloc] init];
+    vc.view.backgroundColor = [UIColor clearColor];
+    gOverlay.rootViewController = vc;
+    gBar = [[KBDockBar alloc] initWithFrame:CGRectZero];
+    [vc.view addSubview:gBar];
 }
 
-static void KBInstallInHost(UIView *host) {
-    if (host == nil || ![host isKindOfClass:[UIView class]]) return;
-    CGFloat hostH = host.bounds.size.height;
-    if (hostH < 40 || host.window == nil || host.window.hidden) {
-        KBRemoveBar(host);
-        return;
-    }
+static void KBHideBar(void) {
+    gOverlay.hidden = YES;
+}
 
+static void KBShowBar(CGFloat height, CGFloat width, KBStyle style, BOOL dark) {
+    KBEnsureOverlay();
+    if (gOverlay == nil) return;
+    CGFloat screenH = 0;
+    UIWindowScene *scene = KBScene();
+    if (scene != nil) screenH = scene.coordinateSpace.bounds.size.height;
+    if (screenH < 1) screenH = [UIScreen mainScreen].bounds.size.height;
+    if (screenH < 1) screenH = gOverlay.bounds.size.height;
+    CGFloat y = screenH - height + style.offsetY;
+    if (y < 0) y = 0;
+    if (y + height > screenH) y = screenH - height;
+    gOverlay.frame = CGRectMake(0, y, width, height);
+    gBar.frame = CGRectMake(0, 0, width, height);
+
+    NSString *fp = KBFingerprint(style, dark);
+    if (![fp isEqualToString:objc_getAssociatedObject(gBar, kFingerprintKey) ?: @""]) {
+        [gBar reloadWithStyle:style dark:dark];
+        objc_setAssociatedObject(gBar, kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        os_log(KBLog(), "bar built h=%.0f w=%.0f y=%.0f rows=%d prog=%{public}s",
+               height, width, y, gBar.rowsUsed, getprogname());
+    }
+    gOverlay.hidden = NO;
+}
+
+static void KBUpdate(UIView *host) {
+    if (host == nil) return;
+    KBStyle style = KBSettingsLoadForDark(host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
     BOOL dark = (host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
-    KBStyle style = KBSettingsLoadForDark(dark);
-    if (style.offsetX > 100) style.offsetX = 100;
-    if (style.offsetX < -100) style.offsetX = -100;
-    KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
 
-    if (!style.enabled || KBInExcludedApp()) {
-        if (bar) { [bar removeFromSuperview]; objc_setAssociatedObject(host, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN); }
+    if (!style.enabled || KBInExcludedApp() || !gKeyboardVisible) {
+        KBHideBar();
         return;
     }
-    KBHistorySync();
 
-    int rows = (int)KBButtonRowCount();
+    NSInteger rows = KBButtonRowCount();
     CGFloat needed = KBBarNeededHeight(style, dark);
-    UIView *remote = nil;
-    CGFloat strip = KBStripHeight(host, &remote);
-    if (remote == nil) {
-        static NSTimeInterval lastNoRemote;
-        NSTimeInterval now = [NSDate date].timeIntervalSince1970;
-        if (now - lastNoRemote > 3) {
-            lastNoRemote = now;
-            os_log(KBLog(), "skip no remote host=%.0f subs=%lu prog=%{public}s", hostH,
-                   (unsigned long)host.subviews.count, getprogname());
-        }
-        return;
-    }
-    CGFloat screenH = host.window.bounds.size.height;
-    CGFloat remoteH = remote.bounds.size.height;
-    BOOL tooTall = (screenH > 1 && hostH > screenH * 0.72);
-    BOOL remoteVisible = (remote.window != nil);
-    static NSTimeInterval lastDiag;
-    NSTimeInterval nowDiag = [NSDate date].timeIntervalSince1970;
-    if (nowDiag - lastDiag > 1.0) {
-        lastDiag = nowDiag;
-        os_log(KBLog(), "diag hostY=%.0f hostH=%.0f remoteH=%.0f rHid=%d rA=%.2f vis=%d screen=%.0f prog=%{public}s",
-               host.frame.origin.y, hostH, remoteH, (int)remote.hidden, remote.alpha,
-               (int)gKeyboardVisible, screenH, getprogname());
-    }
-    if (hostH < 100 || !remoteVisible || !gKeyboardVisible || remoteH < 80 || tooTall || host.alpha < 0.05 || host.hidden) {
-        KBDockBar *hidden = objc_getAssociatedObject(host, &kBarKey);
-        hidden.alpha = 0;
-        return;
-    }
-    if (tooTall) {
-        static NSTimeInterval lastLog;
-        NSTimeInterval now = [NSDate date].timeIntervalSince1970;
-        if (now - lastLog > 3) {
-            lastLog = now;
-            os_log(KBLog(), "skip too tall host=%.0f screen=%.0f prog=%{public}s", hostH, screenH,
-                   getprogname());
-        }
-        return;
-    }
+    (void)rows;
+    if (needed < 20) { KBHideBar(); return; }
 
-    if (gActiveHost != nil && gActiveHost != host) {
-        KBDockBar *old = objc_getAssociatedObject(gActiveHost, &kBarKey);
-        if (old) {
-            [old removeFromSuperview];
-            objc_setAssociatedObject(gActiveHost, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-    }
-    gActiveHost = host;
+    UIView *keys = KBKeysView(host);
+    CGFloat hostH = host.bounds.size.height;
+    CGFloat keysH = keys ? keys.bounds.size.height : 0;
+    CGFloat strip = hostH - keysH;
+    if (keysH < 80 || hostH < 100) { KBHideBar(); return; }
 
     if (strip < needed) {
         CGFloat applied = [objc_getAssociatedObject(host, &kAppliedKey) doubleValue];
         CGFloat naturalStrip = strip - applied;
-        CGFloat delta = needed - MAX(naturalStrip, 0);
+        CGFloat delta = MAX(0, needed - MAX(naturalStrip, 0));
         CGFloat shift = delta - applied;
         CGRect f = host.frame;
         f.origin.y -= shift;
         f.size.height += shift;
         host.frame = f;
         objc_setAssociatedObject(host, &kAppliedKey, @(delta), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        for (UIView *s in host.subviews) {
-            NSString *cn = NSStringFromClass([s class]);
-            if ([cn isEqualToString:@"UIKeyboardDockView"]) {
-                s.frame = host.bounds;
-            }
-        }
-        strip = needed;
     }
 
-    NSString *fp = KBFingerprint(style);
-    BOOL rebuild = (bar == nil) || ![fp isEqualToString:objc_getAssociatedObject(host, &kFingerprintKey) ?: @""];
-
-    UIView *container = host.superview ?: host;
-    if (bar == nil) {
-        bar = [[KBDockBar alloc] initWithFrame:CGRectZero];
-        objc_setAssociatedObject(host, &kBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (bar.superview != container) [bar removeFromSuperview], [container addSubview:bar];
-    CGFloat w = host.bounds.size.width;
-    CGFloat containerH = host.window.bounds.size.height > 1 ? host.window.bounds.size.height : container.bounds.size.height;
-    CGFloat y = host.frame.origin.y + host.bounds.size.height - needed + style.offsetY;
-    if (y + needed > containerH) y = containerH - needed;
-    if (y + needed > screenH) y = screenH - needed;
-    if (y < 0) y = 0;
-    bar.frame = CGRectMake(host.frame.origin.x, y, w, needed);
-    if (rebuild) {
-        [bar reloadWithStyle:style dark:dark];
-        objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        os_log(KBLog(), "bar built rows=%d needed=%.0f hostY=%.0f hostH=%.0f hostW=%.0f barY=%.0f barW=%.0f prog=%{public}s",
-               rows, needed, host.frame.origin.y, hostH, host.frame.size.width, bar.frame.origin.y,
-               bar.frame.size.width, getprogname());
-    }
-    bar.alpha = 1;
-    [container bringSubviewToFront:bar];
+    KBShowBar(needed, host.bounds.size.width, style, dark);
     if (style.hideGlobeMic) KBHideDockItems(host, style.hideDictation);
 }
 
@@ -194,43 +170,24 @@ static void (*OrigHostLayout)(id, SEL);
 static void HookedHostLayout(id self, SEL _cmd) {
     if (OrigHostLayout) OrigHostLayout(self, _cmd);
     @try {
-        KBInstallInHost((UIView *)self);
+        KBUpdate((UIView *)self);
     } @catch (NSException *e) {
         os_log(KBLog(), "layout exception %{public}s", e.reason.UTF8String);
     }
 }
 
-static void KBCollectHosts(UIView *view, NSMutableArray<UIView *> *out);
-
-static void KBRefreshHosts(void) {
-    NSMutableArray<UIView *> *hosts = [NSMutableArray array];
-    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
-        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
-        for (UIWindow *w in ((UIWindowScene *)sc).windows) KBCollectHosts(w, hosts);
-    }
-    for (UIView *v in hosts) {
-        objc_setAssociatedObject(v, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        KBInstallInHost(v);
+static void KBRefresh(void) {
+    for (UIView *h in KBHosts()) {
+        objc_setAssociatedObject(h, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        KBUpdate(h);
     }
 }
 
 static void KBReload(CFNotificationCenterRef center, void *observer, CFStringRef name,
                      const void *object, CFDictionaryRef info) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSMutableArray<UIView *> *hosts = [NSMutableArray array];
-        for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
-            if (![sc isKindOfClass:[UIWindowScene class]]) continue;
-            for (UIWindow *w in ((UIWindowScene *)sc).windows) {
-                for (UIView *v in w.subviews) {
-                    if ([v isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) [hosts addObject:v];
-                }
-            }
-        }
-        for (UIView *h in hosts) {
-            objc_setAssociatedObject(h, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [h setNeedsLayout];
-            KBInstallInHost(h);
-        }
+        objc_setAssociatedObject(gBar, kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        KBRefresh();
     });
 }
 
@@ -239,44 +196,35 @@ __attribute__((constructor)) static void TweakInitialize(void) {
 
     Class hostClass = objc_getClass("UIInputSetHostView");
     if (hostClass == Nil) return;
-
     MSHookMessageEx(hostClass, @selector(layoutSubviews), (IMP)HookedHostLayout, (IMP *)&OrigHostLayout);
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-    [nc addObserverForName:UIKeyboardWillShowNotification object:nil queue:[NSOperationQueue mainQueue]
+    NSOperationQueue *q = [NSOperationQueue mainQueue];
+    [nc addObserverForName:UIKeyboardWillShowNotification object:nil queue:q
                 usingBlock:^(NSNotification *n) {
-                    gKeyboardVisible = YES;
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
-                                   dispatch_get_main_queue(), ^{ KBRefreshHosts(); });
-                }];
-    [nc addObserverForName:UIKeyboardDidShowNotification object:nil queue:[NSOperationQueue mainQueue]
+        gKeyboardVisible = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ KBRefresh(); });
+    }];
+    [nc addObserverForName:UIKeyboardDidShowNotification object:nil queue:q
                 usingBlock:^(NSNotification *n) {
-                    gKeyboardVisible = YES;
-                    KBRefreshHosts();
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
-                                   dispatch_get_main_queue(), ^{ KBRefreshHosts(); });
-                }];
-    [nc addObserverForName:UIKeyboardWillHideNotification object:nil queue:[NSOperationQueue mainQueue]
-                usingBlock:^(NSNotification *n) { gKeyboardVisible = NO; KBRefreshHosts(); }];
-    [nc addObserverForName:UIKeyboardDidHideNotification object:nil queue:[NSOperationQueue mainQueue]
+        gKeyboardVisible = YES;
+        KBRefresh();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ KBRefresh(); });
+    }];
+    [nc addObserverForName:UIKeyboardWillHideNotification object:nil queue:q
                 usingBlock:^(NSNotification *n) {
-                    gKeyboardVisible = NO;
-                    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
-                        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
-                        for (UIWindow *w in ((UIWindowScene *)sc).windows) {
-                            for (UIView *v in w.subviews) {
-                                if ([v isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) KBRemoveBar(v);
-                            }
-                        }
-                    }
-                }];
+        gKeyboardVisible = NO;
+        KBHideBar();
+    }];
+    [nc addObserverForName:UIKeyboardDidHideNotification object:nil queue:q
+                usingBlock:^(NSNotification *n) {
+        gKeyboardVisible = NO;
+        KBHideBar();
+    }];
 
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, KBReload,
                                     (__bridge CFStringRef)KBReloadNote, NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
-}
-
-static void KBCollectHosts(UIView *view, NSMutableArray<UIView *> *out) {
-    if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) [out addObject:view];
-    for (UIView *s in view.subviews) KBCollectHosts(s, out);
 }

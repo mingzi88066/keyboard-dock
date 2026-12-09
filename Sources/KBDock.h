@@ -39,6 +39,7 @@ void KBActionPerform(NSString *action);
 /// Inserts text at the caret of the focused input.
 void KBInsertText(NSString *text);
 BOOL KBHasFocusedInput(void);
+void KBNoteFocus(void);
 
 /// Clipboard history (newest first) and phrases groups.
 NSArray<NSString *> *KBHistory(void);

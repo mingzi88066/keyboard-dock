@@ -17,6 +17,21 @@ static UIResponder *KBFindIn(UIView *v) {
     return nil;
 }
 
+static __weak UIResponder *gLastResponder;
+
+void KBNoteFocus(void) {
+    UIResponder *r = nil;
+    NSMutableArray<UIWindow *> *wins = [NSMutableArray array];
+    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+        if ([sc isKindOfClass:[UIWindowScene class]]) [wins addObjectsFromArray:((UIWindowScene *)sc).windows];
+    }
+    for (UIWindow *w in wins) {
+        UIResponder *found = KBFindIn(w);
+        if (found) { r = found; break; }
+    }
+    if (r) gLastResponder = r;
+}
+
 static UIResponder *KBCurrentInput(void) {
     NSMutableArray<UIWindow *> *wins = [NSMutableArray array];
     for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
@@ -31,6 +46,7 @@ static UIResponder *KBCurrentInput(void) {
         if ([r conformsToProtocol:@protocol(UITextInput)]) return r;
         if (fallback == nil) fallback = r;
     }
+    if (fallback == nil) return gLastResponder;
     return fallback;
 }
 
@@ -63,6 +79,7 @@ static void KBMoveCursor(int delta) {
 
 void KBActionPerform(NSString *action) {
     if (action.length == 0) return;
+    KBNoteFocus();
     if ([action isEqualToString:@"history"]) {
         KBPresentList(@"剪贴板历史", KBHistory(), ^(NSString *s) { KBInsertText(s); });
         return;
@@ -138,7 +155,12 @@ void KBActionPerform(NSString *action) {
 
 void KBInsertText(NSString *text) {
     if (text.length == 0) return;
+    [gLastResponder becomeFirstResponder];
     id<UITextInput> input = KBTextInput();
+    if (input == nil && [gLastResponder conformsToProtocol:@protocol(UITextInput)]) {
+        [(UIResponder<UITextInput> *)gLastResponder insertText:text];
+        return;
+    }
     if (input) {
         [input insertText:text];
         return;

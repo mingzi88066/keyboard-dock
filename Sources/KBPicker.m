@@ -38,12 +38,15 @@ static UIWindowScene *KBPickerScene(void) {
 
 @implementation KBPickerWindow
 
+- (BOOL)canBecomeKeyWindow { return NO; }
+
+
 - (instancetype)initWithTitle:(NSString *)title items:(NSArray<NSString *> *)items {
     UIWindowScene *scene = KBPickerScene();
     if (scene == nil) return nil;
     if ((self = [super initWithWindowScene:scene])) {
         _items = [items copy];
-        self.windowLevel = UIWindowLevelAlert + 100;
+        self.windowLevel = UIWindowLevelAlert + 1000;
         self.backgroundColor = [UIColor clearColor];
         self.frame = scene.coordinateSpace.bounds;
 
