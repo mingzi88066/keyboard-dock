@@ -143,6 +143,9 @@ KBStyle KBSettingsLoad(void) {
     s.radius = KBNum(@"radius", 5);
     s.iconSize = KBNum(@"iconSize", 16);
     s.fontSize = KBNum(@"fontSize", 11);
+    s.offsetX = KBNum(@"offsetX", 0);
+    s.offsetY = KBNum(@"offsetY", 0);
+    s.hideDictation = KBBool(@"hideDictation", YES);
     s.bold = KBBool(@"bold", NO);
     s.useIcons = KBBool(@"useIcons", YES);
     NSString *bg = KBValue(@"bgColor");

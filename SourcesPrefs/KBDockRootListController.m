@@ -56,6 +56,19 @@ static NSDictionary *KBStyleDefaults(void);
     return sp;
 }
 
+- (PSSpecifier *)kbSlider:(NSString *)title key:(NSString *)key min:(double)mn max:(double)mx
+                      def:(double)def {
+    PSSpecifier *sp = [PSSpecifier preferenceSpecifierNamed:title target:self
+                                                        set:@selector(kbSet:specifier:)
+                                                        get:@selector(kbRead:)
+                                                     detail:nil cell:PSSliderCell edit:nil];
+    [sp setProperty:key forKey:@"key"];
+    [sp setProperty:@(mn) forKey:@"min"];
+    [sp setProperty:@(mx) forKey:@"max"];
+    [sp setProperty:@(def) forKey:@"default"];
+    return sp;
+}
+
 - (PSSpecifier *)kbText:(NSString *)title key:(NSString *)key def:(NSString *)def {
     PSSpecifier *sp = [PSSpecifier preferenceSpecifierNamed:title target:self
                                                         set:@selector(kbSet:specifier:)
@@ -86,9 +99,9 @@ static NSDictionary *KBStyleDefaults(void);
     [s addObject:[PSSpecifier groupSpecifierWithName:@"总开关"]];
     [s addObject:[self kbSwitch:@"开启键盘 Dock 栏" key:@"enabled" def:YES]];
     [s addObject:[self kbSwitch:@"隐藏地球和听写图标" key:@"hideGlobeMic" def:YES]];
+    [s addObject:[self kbSwitch:@"隐藏听写键盘图标" key:@"hideDictation" def:YES]];
     [s addObject:[self kbSwitch:@"按钮显示图标" key:@"useIcons" def:YES]];
-    PSSpecifier *rows = [self kbButton:[NSString stringWithFormat:@"显示行数：%@",
-                                        KBGet(@"rows") ?: @2] action:@selector(pickRows:)];
+    PSSpecifier *rows = [self kbSlider:@"显示行数" key:@"rows" min:1 max:3 def:2];
     [s addObject:rows];
 
     for (int r = 1; r <= 3; r++) {
@@ -108,8 +121,7 @@ static NSDictionary *KBStyleDefaults(void);
     PSSpecifier *monitor = [self kbSwitch:@"监听剪贴板" key:@"monitorClipboard" def:YES];
     [monitor setProperty:@"复制文本后自动记入历史，点“历史”按钮即可插入。" forKey:@"footerText"];
     [s addObject:monitor];
-    [s addObject:[self kbButton:[NSString stringWithFormat:@"历史记录条数：%@",
-                                 KBGet(@"historyLimit") ?: @150] action:@selector(pickHistoryLimit:)]];
+    [s addObject:[self kbSlider:@"历史记录条数" key:@"historyLimit" min:20 max:500 def:150]];
     [s addObject:[self kbButton:[NSString stringWithFormat:@"清空历史记录（%lu 条）",
                                  (unsigned long)KBHistory().count] action:@selector(clearHistory:)]];
     [s addObject:[self kbText:@"排除应用（逗号分隔 Bundle ID）" key:@"excludeApps" def:@""]];
@@ -124,27 +136,28 @@ static NSDictionary *KBStyleDefaults(void);
         [s addObject:sp];
     }
 
-    [s addObject:[PSSpecifier groupSpecifierWithName:@"按钮外观"]];
-    NSDictionary *sizes = @{@"btnWidth": @[@36, @40, @44, @48, @52, @56],
-                            @"btnHeight": @[@26, @28, @30, @32, @36, @40],
-                            @"radius": @[@0, @3, @5, @8, @12],
-                            @"fontSize": @[@9, @10, @11, @12, @13, @14],
-                            @"iconSize": @[@12, @14, @16, @18, @20]};
-    NSArray *names = @[@"btnWidth", @"btnHeight", @"radius", @"fontSize", @"iconSize"];
-    NSArray *titles = @[@"按钮宽度", @"按钮高度", @"圆角半径", @"标题字号", @"图标大小"];
-    for (NSUInteger i = 0; i < names.count; i++) {
-        NSString *key = names[i];
-        id cur = KBGet(key) ?: [[KBStyleDefaults() objectForKey:key] description];
-        PSSpecifier *sp = [self kbButton:[NSString stringWithFormat:@"%@：%@", titles[i], cur ?: @"-"]
-                                  action:@selector(pickNumber:)];
-        [sp setProperty:key forKey:@"slotKey"];
-        [sp setProperty:sizes[key] forKey:@"options"];
-        [s addObject:sp];
-    }
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"尺寸"]];
+    [s addObject:[self kbSlider:@"按钮宽度" key:@"btnWidth" min:24 max:80 def:44]];
+    [s addObject:[self kbSlider:@"按钮高度" key:@"btnHeight" min:18 max:60 def:32]];
+    [s addObject:[self kbSlider:@"圆角半径" key:@"radius" min:0 max:20 def:5]];
+    [s addObject:[self kbSlider:@"图标大小" key:@"iconSize" min:8 max:30 def:16]];
+    [s addObject:[self kbSlider:@"标题字号" key:@"fontSize" min:8 max:18 def:11]];
     [s addObject:[self kbSwitch:@"标题使用粗体" key:@"bold" def:NO]];
-    [s addObject:[self kbText:@"背景颜色 (#RRGGBB)" key:@"bgColor" def:@""]];
-    [s addObject:[self kbText:@"文字颜色 (#RRGGBB)" key:@"textColor" def:@""]];
-    [s addObject:[self kbText:@"边框颜色 (#RRGGBB)" key:@"borderColor" def:@""]];
+
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"位置"]];
+    PSSpecifier *posFooter = [PSSpecifier groupSpecifierWithName:@""];
+    [posFooter setProperty:@"上下位移为负数时按钮栏上移（会盖住键盘底部）。" forKey:@"footerText"];
+    [s addObject:[self kbSlider:@"分组列表上下位移" key:@"offsetY" min:-40 max:40 def:0]];
+    [s addObject:[self kbSlider:@"分组列表左右位移" key:@"offsetX" min:-40 max:40 def:0]];
+    [s addObject:posFooter];
+
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"颜色"]];
+    PSSpecifier *colorFooter = [PSSpecifier groupSpecifierWithName:@""];
+    [colorFooter setProperty:@"填 #RRGGBB；留空表示跟随系统自动配色。" forKey:@"footerText"];
+    [s addObject:colorFooter];
+    [s addObject:[self kbText:@"背景颜色" key:@"bgColor" def:@""]];
+    [s addObject:[self kbText:@"文字颜色" key:@"textColor" def:@""]];
+    [s addObject:[self kbText:@"边框颜色" key:@"borderColor" def:@""]];
 
     [s addObject:[PSSpecifier groupSpecifierWithName:@""]];
     [s addObject:[self kbButton:@"恢复默认设置" action:@selector(resetAll:)]];
@@ -240,9 +253,10 @@ NSDictionary *KBStyleDefaults(void) {
 
 - (void)resetAll:(PSSpecifier *)sender {
     CFStringRef d = (__bridge CFStringRef)KBDomain;
-    NSArray *keys = @[@"enabled", @"hideGlobeMic", @"useIcons", @"rows", @"btnWidth", @"btnHeight",
-                      @"radius", @"fontSize", @"iconSize", @"bold", @"bgColor", @"textColor",
-                      @"borderColor"];
+    NSArray *keys = @[@"enabled", @"hideGlobeMic", @"hideDictation", @"useIcons", @"rows",
+                      @"btnWidth", @"btnHeight", @"radius", @"fontSize", @"iconSize", @"bold",
+                      @"offsetX", @"offsetY", @"bgColor", @"textColor", @"borderColor",
+                      @"monitorClipboard", @"historyLimit", @"excludeApps"];
     for (NSString *k in keys) {
         CFPreferencesSetValue((__bridge CFStringRef)k, NULL, d, kCFPreferencesCurrentUser,
                               kCFPreferencesAnyHost);

@@ -8,8 +8,10 @@ extern NSString *const KBReloadNote;
 typedef struct {
     BOOL enabled;
     BOOL hideGlobeMic;
+    BOOL hideDictation;
     int rows;
     double btnW, btnH, radius, iconSize, fontSize;
+    double offsetX, offsetY;
     BOOL bold;
     UIColor *bgColor;
     UIColor *borderColor;

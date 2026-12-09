@@ -45,15 +45,18 @@ static CGFloat KBStripHeight(UIView *host, UIView **outRemote) {
     return host.bounds.size.height - remoteH;
 }
 
-static void KBHideDockItems(UIView *host) {
+static void KBHideDockItems(UIView *host, BOOL hideDictation) {
     for (UIView *s in host.subviews) {
         if (![NSStringFromClass([s class]) isEqualToString:@"UIKeyboardDockView"]) continue;
+        NSMutableArray<UIView *> *items = [NSMutableArray array];
         for (UIView *item in s.subviews) {
-            NSString *cn = NSStringFromClass([item class]);
-            if ([cn containsString:@"DockItem"]) {
-                item.hidden = YES;
-                item.alpha = 0.0;
-            }
+            if ([NSStringFromClass([item class]) containsString:@"DockItem"]) [items addObject:item];
+        }
+        for (NSUInteger i = 0; i < items.count; i++) {
+            // The last dock item is the dictation (mic) button.
+            if (i == items.count - 1 && !hideDictation) continue;
+            items[i].hidden = YES;
+            items[i].alpha = 0.0;
         }
     }
 }
@@ -119,11 +122,11 @@ static void KBInstallInHost(UIView *host) {
         [host addSubview:bar];
     }
     CGFloat w = host.bounds.size.width;
-    if (bar.frame.size.width != w || rebuild) {
-        bar.frame = CGRectMake(0, host.bounds.size.height - needed, w, needed);
-    } else {
-        bar.frame = CGRectMake(0, host.bounds.size.height - needed, w, needed);
-    }
+    CGFloat x = style.offsetX;
+    CGFloat y = host.bounds.size.height - needed + style.offsetY;
+    if (y < 0) y = 0;
+    if (y > host.bounds.size.height - needed) y = host.bounds.size.height - needed;
+    bar.frame = CGRectMake(x, y, w - x, needed);
     if (rebuild) {
         [bar reloadWithStyle:style];
         objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -131,7 +134,7 @@ static void KBInstallInHost(UIView *host) {
                rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());
     }
     [host bringSubviewToFront:bar];
-    if (style.hideGlobeMic) KBHideDockItems(host);
+    if (style.hideGlobeMic) KBHideDockItems(host, style.hideDictation);
 }
 
 static void (*OrigHostLayout)(id, SEL);
