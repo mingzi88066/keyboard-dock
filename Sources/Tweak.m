@@ -13,6 +13,7 @@ static os_log_t KBLog(void) {
 static void *kBarKey;
 static void *kFingerprintKey;
 static __weak UIView *gActiveHost;
+static BOOL gKeyboardVisible;
 static void *kAppliedKey;
 static NSString *gFingerprint;
 
@@ -107,10 +108,10 @@ static void KBInstallInHost(UIView *host) {
     }
     CGFloat screenH = host.window.bounds.size.height;
     CGFloat remoteH = remote.bounds.size.height;
-    BOOL atBottom = (screenH > 1) ? (fabs((host.frame.origin.y + hostH) - screenH) < 2.0) : YES;
     BOOL tooTall = (screenH > 1 && hostH > screenH * 0.72);
-    if (remoteH < 140 || !atBottom || host.alpha < 0.05 || host.hidden) {
-        KBRemoveBar(host);
+    if (!gKeyboardVisible || remoteH < 80 || tooTall || host.alpha < 0.05 || host.hidden) {
+        KBDockBar *hidden = objc_getAssociatedObject(host, &kBarKey);
+        hidden.alpha = 0;
         return;
     }
     if (tooTall) {
@@ -162,8 +163,10 @@ static void KBInstallInHost(UIView *host) {
     }
     if (bar.superview != container) [bar removeFromSuperview], [container addSubview:bar];
     CGFloat w = host.bounds.size.width;
+    CGFloat containerH = container.bounds.size.height > 1 ? container.bounds.size.height : host.window.bounds.size.height;
     CGFloat y = host.frame.origin.y + host.bounds.size.height - needed + style.offsetY;
-    if (y < host.frame.origin.y) y = host.frame.origin.y;
+    if (y + needed > containerH) y = containerH - needed;
+    if (y < 0) y = 0;
     bar.frame = CGRectMake(host.frame.origin.x, y, w, needed);
     if (rebuild) {
         [bar reloadWithStyle:style dark:dark];
@@ -171,6 +174,7 @@ static void KBInstallInHost(UIView *host) {
         os_log(KBLog(), "bar built rows=%d needed=%.0f host=%.0f/%.0f strip=%.0f prog=%{public}s",
                rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());
     }
+    bar.alpha = 1;
     [container bringSubviewToFront:bar];
     if (style.hideGlobeMic) KBHideDockItems(host, style.hideDictation);
 }
@@ -212,6 +216,26 @@ __attribute__((constructor)) static void TweakInitialize(void) {
     if (hostClass == Nil) return;
 
     MSHookMessageEx(hostClass, @selector(layoutSubviews), (IMP)HookedHostLayout, (IMP *)&OrigHostLayout);
+
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    [nc addObserverForName:UIKeyboardWillShowNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) { gKeyboardVisible = YES; }];
+    [nc addObserverForName:UIKeyboardDidShowNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) { gKeyboardVisible = YES; }];
+    [nc addObserverForName:UIKeyboardWillHideNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) { gKeyboardVisible = NO; }];
+    [nc addObserverForName:UIKeyboardDidHideNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) {
+                    gKeyboardVisible = NO;
+                    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+                        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+                        for (UIWindow *w in ((UIWindowScene *)sc).windows) {
+                            for (UIView *v in w.subviews) {
+                                if ([v isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) KBRemoveBar(v);
+                            }
+                        }
+                    }
+                }];
 
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, KBReload,
                                     (__bridge CFStringRef)KBReloadNote, NULL,

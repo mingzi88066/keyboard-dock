@@ -52,6 +52,7 @@ static void *kActionKey;
         stack.axis = UILayoutConstraintAxisHorizontal;
         stack.spacing = kGap;
         stack.alignment = UIStackViewAlignmentFill;
+        stack.distribution = UIStackViewDistributionFillEqually;
         stack.translatesAutoresizingMaskIntoConstraints = NO;
         [scroll addSubview:stack];
         [NSLayoutConstraint activateConstraints:@[
@@ -69,14 +70,8 @@ static void *kActionKey;
             UIButton *b = [self buttonForItem:item style:st];
             b.translatesAutoresizingMaskIntoConstraints = NO;
             [stack addArrangedSubview:b];
-            [b.widthAnchor constraintEqualToConstant:MAX(24.0, st.btnW)].active = YES;
             [self.buttons addObject:b];
         }
-        UIView *spacer = [[UIView alloc] init];
-        spacer.translatesAutoresizingMaskIntoConstraints = NO;
-        spacer.userInteractionEnabled = NO;
-        [spacer setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
-        [stack addArrangedSubview:spacer];
 
         [self addSubview:scroll];
         y += rowH + kGap;
