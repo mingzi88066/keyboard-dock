@@ -73,7 +73,8 @@ static void KBRemoveBar(UIView *host) {
 
 static void KBInstallInHost(UIView *host) {
     if (host == nil || ![host isKindOfClass:[UIView class]]) return;
-    if (host.bounds.size.height < 20 || host.window == nil || host.window.hidden) {
+    CGFloat hostH = host.bounds.size.height;
+    if (hostH < 40 || host.window == nil || host.window.hidden) {
         KBRemoveBar(host);
         return;
     }
@@ -94,10 +95,34 @@ static void KBInstallInHost(UIView *host) {
     CGFloat needed = KBBarNeededHeight(style, dark);
     UIView *remote = nil;
     CGFloat strip = KBStripHeight(host, &remote);
-    if (remote == nil) return;
-    if (!KBHasFocusedInput()) { KBRemoveBar(host); return; }
+    if (remote == nil) {
+        static NSTimeInterval lastNoRemote;
+        NSTimeInterval now = [NSDate date].timeIntervalSince1970;
+        if (now - lastNoRemote > 3) {
+            lastNoRemote = now;
+            os_log(KBLog(), "skip no remote host=%.0f subs=%lu prog=%{public}s", hostH,
+                   (unsigned long)host.subviews.count, getprogname());
+        }
+        return;
+    }
     CGFloat screenH = host.window.bounds.size.height;
-    if (screenH > 1 && host.bounds.size.height > screenH * 0.62) return;
+    CGFloat remoteH = remote.bounds.size.height;
+    BOOL atBottom = (screenH > 1) ? (fabs((host.frame.origin.y + hostH) - screenH) < 2.0) : YES;
+    BOOL tooTall = (screenH > 1 && hostH > screenH * 0.72);
+    if (remoteH < 140 || !atBottom || host.alpha < 0.05 || host.hidden) {
+        KBRemoveBar(host);
+        return;
+    }
+    if (tooTall) {
+        static NSTimeInterval lastLog;
+        NSTimeInterval now = [NSDate date].timeIntervalSince1970;
+        if (now - lastLog > 3) {
+            lastLog = now;
+            os_log(KBLog(), "skip too tall host=%.0f screen=%.0f prog=%{public}s", hostH, screenH,
+                   getprogname());
+        }
+        return;
+    }
 
     if (gActiveHost != nil && gActiveHost != host) {
         KBDockBar *old = objc_getAssociatedObject(gActiveHost, &kBarKey);

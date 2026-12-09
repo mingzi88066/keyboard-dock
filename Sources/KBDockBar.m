@@ -36,18 +36,19 @@ static void *kActionKey;
 
     CGFloat w = self.bounds.size.width;
     if (w <= 0) w = [UIScreen mainScreen].bounds.size.width;
-    CGFloat inset = MAX(-60.0, MIN(60.0, style.offsetX));
+    CGFloat inset = MAX(-40.0, MIN(40.0, style.offsetX));
     CGFloat rowW = MAX(120.0, w - inset * 2);
 
     CGFloat y = kPad;
     for (NSInteger r = 0; r < rowCount; r++) {
         CGFloat rowH = KBButtonRowHeight(style, dark, r);
-        UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(inset, y, rowW, rowH)];
+        UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, y, w, rowH)];
+        scroll.contentInset = UIEdgeInsetsMake(0, inset, 0, inset);
         scroll.showsHorizontalScrollIndicator = NO;
         scroll.alwaysBounceHorizontal = YES;
         scroll.backgroundColor = [UIColor clearColor];
 
-        UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, rowW, rowH)];
+        UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, w - inset * 2, rowH)];
         stack.axis = UILayoutConstraintAxisHorizontal;
         stack.spacing = kGap;
         stack.alignment = UIStackViewAlignmentFill;
