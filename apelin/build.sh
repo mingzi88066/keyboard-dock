@@ -78,6 +78,6 @@ printf '%s\n' \
   "Maintainer: Apelin Dev" \
   "Author: Apelin Dev" \
   "Section: Tweaks" \
-  "Depends: mobilesubstrate, firmware (>= 15.0), preferenceloader" > "$stage/DEBIAN/control"
+  "Depends: firmware (>= 15.0), preferenceloader, mobilesubstrate | ellekit" > "$stage/DEBIAN/control"
 
 dpkg-deb -b --root-owner-group "$stage" "$APELIN_PACKAGE_DIR/$PKG_ID.${PKG_VER}_$APELIN_ARCHITECTURE.deb"

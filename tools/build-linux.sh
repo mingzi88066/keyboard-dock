@@ -87,7 +87,7 @@ Description: 在键盘下方增加一排可自定义的多功能按钮（键盘 
 Maintainer: Apelin Dev
 Author: Apelin Dev
 Section: Tweaks
-Depends: mobilesubstrate, firmware (>= 15.0), preferenceloader
+Depends: firmware (>= 15.0), preferenceloader, mobilesubstrate | ellekit
 EOF
 
   mkdir -p "$ROOT/packages"
