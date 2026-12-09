@@ -6,7 +6,7 @@ set -eu
 : "${APELIN_PREFIX?}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.2.0"
+PKG_VER="1.3.1"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 
@@ -42,7 +42,6 @@ for a in $ARCHS; do
   clang -arch "$a" -dynamiclib -fobjc-arc -O2 -fvisibility=hidden \
     -ISources -Ivendor $DEFS \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
-    -Lvendor -lsubstrate \
     -o "$OUT/$TWEAK.$a" $tweak_srcs
   slices="$slices $OUT/$TWEAK.$a"
 done

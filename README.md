@@ -58,13 +58,17 @@ export THEOS=/opt/theos            # 只用它的 SDK 与 ld64 包装器
 产物：
 
 ```
-packages/com.apelin.keyboarddock_1.3.0_iphoneos-arm64e.deb   roothide
-packages/com.apelin.keyboarddock_1.3.0_iphoneos-arm64.deb    rootless（/var/jb）
+packages/com.apelin.keyboarddock_1.3.1_iphoneos-arm64e.deb   roothide
+packages/com.apelin.keyboarddock_1.3.1_iphoneos-arm64.deb    rootless（/var/jb）
 ```
 
-> Linux 上的 `ld64.lld` 不会把 Mach-O 头标成 `arm64e`，所以切片是 arm64
-> （arm64e 设备以兼容模式加载，功能不受影响）。需要真正的 arm64e 切片时用
-> macOS + Xcode 工具链构建。
+两个包里的 dylib 与偏好面板都是 **arm64 + arm64e 双切片**。
+
+> Linux 的 `ld64.lld` 不认 arm64e，链接产物永远是 `cpusubtype=0`（arm64 ALL），
+> dyld 在 arm64e 进程（SpringBoard / Preferences）里会报
+> `missing compatible architecture (have 'arm64', need 'arm64e')` 直接拒绝加载。
+> 所以 `tools/macho-fix.py` 会在链接后把 Mach-O 头改成 arm64e 并按
+> CodeDirectory 格式重做 ad-hoc 签名（改头会破坏链接器生成的签名）。
 
 `vendor/` 内是 substrate 头文件与链接桩、Preferences 链接桩，均来自 Apelin 的
 开发扩展（MIT），与设备上的 jbroot 无关，路径可随越狱重命名。

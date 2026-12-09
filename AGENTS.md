@@ -6,7 +6,8 @@
 
 - `apelin_project_build` 会跑 `apelin/build.sh`（由 `apelin-project.json` 的
   `external` 声明）。脚本自己编译、签名、打包，只产出 `com.apelin.keyboarddock`。
-- 目标：roothide 只编 arm64e；rootless 编 arm64 + arm64e 后 lipo。
+- 目标：两个包都编 arm64 + arm64e 后 lipo；每个切片链接后必须过 `tools/macho-fix.py`
+  （补 arm64e 头 + 重签），否则 arm64e 进程加载会报 wrong architecture。
 - 依赖 SDK 里的公开框架；私有类一律 `objc_getClass` 运行时取。
 
 ## 目录

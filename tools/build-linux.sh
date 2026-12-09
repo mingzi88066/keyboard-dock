@@ -20,7 +20,7 @@ LIPO="${LIPO:-$TCBIN/lipo}"
 LD64="${LD64:-$TCBIN/ld64}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.3.0"
+PKG_VER="1.3.1"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 
@@ -53,8 +53,9 @@ build_variant() {
     "$CLANG" -target "$a-apple-ios15.0" -isysroot "$SDK" -dynamiclib -fobjc-arc -O2 \
       -fvisibility=hidden -ISources -Ivendor $defs \
       -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
-      -Lvendor -lsubstrate -install_name "$instname" -fuse-ld="$LD64" -Wl,-adhoc_codesign \
-      -o "$out/$TWEAK.$a" Sources/*.m
+      -install_name "$instname" -fuse-ld="$LD64" -Wl,-adhoc_codesign \
+      -o "$out/$TWEAK.$a.raw" Sources/*.m
+    python3 "$ROOT/tools/macho-fix.py" "$out/$TWEAK.$a.raw" "$out/$TWEAK.$a" "$PKG_ID.$TWEAK" "$a" >/dev/null
     slices="$slices $out/$TWEAK.$a"
   done
   # shellcheck disable=SC2086
@@ -70,7 +71,8 @@ build_variant() {
       -fvisibility=hidden -ISources -ISourcesPrefs -Ivendor -Ivendor/prefsinclude $defs \
       -framework UIKit -framework Foundation -Fvendor -framework Preferences \
       -fuse-ld="$LD64" -Wl,-adhoc_codesign \
-      -o "$out/$PREFS.$a" SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m Sources/KBButtons.m
+      -o "$out/$PREFS.$a.raw" SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m Sources/KBButtons.m
+    python3 "$ROOT/tools/macho-fix.py" "$out/$PREFS.$a.raw" "$out/$PREFS.$a" "$PKG_ID.$PREFS" "$a" >/dev/null
     slices="$slices $out/$PREFS.$a"
   done
   # shellcheck disable=SC2086
@@ -99,11 +101,11 @@ EOF
 
 want="${1:-all}"
 case "$want" in
-  roothide) build_variant roothide "arm64e" "" "iphoneos-arm64e" ;;
-  rootless) build_variant rootless "arm64" "/var/jb" "iphoneos-arm64" ;;
+  roothide) build_variant roothide "arm64e arm64" "" "iphoneos-arm64e" ;;
+  rootless) build_variant rootless "arm64e arm64" "/var/jb" "iphoneos-arm64" ;;
   all)
-    build_variant roothide "arm64e" "" "iphoneos-arm64e"
-    build_variant rootless "arm64" "/var/jb" "iphoneos-arm64"
+    build_variant roothide "arm64e arm64" "" "iphoneos-arm64e"
+    build_variant rootless "arm64e arm64" "/var/jb" "iphoneos-arm64"
     ;;
   *) echo "用法: $0 [roothide|rootless|all]" >&2; exit 1 ;;
 esac

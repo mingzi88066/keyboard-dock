@@ -3,7 +3,6 @@
 #import "KBButtons.h"
 #import <objc/runtime.h>
 #import <os/log.h>
-#import <substrate.h>
 
 static os_log_t KBLog(void) {
     static os_log_t log; static dispatch_once_t once;
@@ -199,7 +198,10 @@ __attribute__((constructor)) static void TweakInitialize(void) {
 
     Class hostClass = objc_getClass("UIInputSetHostView");
     if (hostClass == Nil) return;
-    MSHookMessageEx(hostClass, @selector(layoutSubviews), (IMP)HookedHostLayout, (IMP *)&OrigHostLayout);
+    // 不用 substrate：直接改 Method 的 IMP，rootless / roothide 都能用，也不依赖 libsubstrate
+    Method hostMethod = class_getInstanceMethod(hostClass, @selector(layoutSubviews));
+    if (hostMethod == NULL) return;
+    OrigHostLayout = (void (*)(id, SEL))method_setImplementation(hostMethod, (IMP)HookedHostLayout);
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     NSOperationQueue *q = [NSOperationQueue mainQueue];
