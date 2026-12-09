@@ -1,0 +1,177 @@
+#import "KBDock.h"
+#import "KBDockBar.h"
+#import <os/log.h>
+#import <substrate.h>
+
+static os_log_t KBLog(void) {
+    static os_log_t log; static dispatch_once_t once;
+    dispatch_once(&once, ^{ log = os_log_create(KBDomain.UTF8String, "tweak"); });
+    return log;
+}
+
+static void *kBarKey;
+static void *kFingerprintKey;
+static __weak UIView *gActiveHost;
+static void *kAppliedKey;
+static NSString *gFingerprint;
+
+static NSString *KBFingerprint(KBStyle s) {
+    NSArray<NSArray<NSString *> *> *rows = KBActionRows();
+    return [@[@(s.btnW), @(s.btnH), @(s.rows), @(s.radius), @(s.iconSize), @(s.fontSize),
+             @(s.bold), @(s.hideGlobeMic), @(s.useIcons), @(s.enabled),
+             s.bgColor.description ?: @"-", s.borderColor.description ?: @"-",
+             s.textColor.description ?: @"-", [rows componentsJoinedByString:@"/"]]
+        componentsJoinedByString:@"|"];
+}
+
+static CGFloat KBStripHeight(UIView *host, UIView **outRemote) {
+    CGFloat remoteH = 0;
+    UIView *remote = nil;
+    UIView *dock = nil;
+    for (UIView *s in host.subviews) {
+        NSString *cn = NSStringFromClass([s class]);
+        if ([cn containsString:@"RemoteKeyboard"] || [cn containsString:@"KeyboardLayout"] ||
+            [cn containsString:@"KeyboardView"]) {
+            if (s.frame.size.height >= remoteH) {
+                remoteH = s.frame.size.height;
+                remote = s;
+            }
+        } else if ([cn isEqualToString:@"UIKeyboardDockView"]) {
+            dock = s;
+        }
+    }
+    if (remote == nil && dock != nil) remoteH = host.bounds.size.height - 0;
+    if (outRemote) *outRemote = remote;
+    return host.bounds.size.height - remoteH;
+}
+
+static void KBHideDockItems(UIView *host) {
+    for (UIView *s in host.subviews) {
+        if (![NSStringFromClass([s class]) isEqualToString:@"UIKeyboardDockView"]) continue;
+        for (UIView *item in s.subviews) {
+            NSString *cn = NSStringFromClass([item class]);
+            if ([cn containsString:@"DockItem"]) {
+                item.hidden = YES;
+                item.alpha = 0.0;
+            }
+        }
+    }
+}
+
+static void KBInstallInHost(UIView *host) {
+    if (host == nil || ![host isKindOfClass:[UIView class]]) return;
+    if (host.bounds.size.height < 20) return;
+
+    KBStyle style = KBSettingsLoad();
+    KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
+
+    if (!style.enabled) {
+        if (bar) { [bar removeFromSuperview]; objc_setAssociatedObject(host, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN); }
+        return;
+    }
+
+    int rows = 0;
+    for (NSArray<NSString *> *r in KBActionRows()) {
+        if (r.count == 0) continue;
+        if (++rows >= style.rows) break;
+    }
+    if (rows < 1) rows = 1;
+    CGFloat needed = 6.0 + rows * style.btnH + (rows - 1) * 4.0;
+    UIView *remote = nil;
+    CGFloat strip = KBStripHeight(host, &remote);
+    if (remote == nil) return;  // not the keyboard host that is presenting one
+
+    if (gActiveHost != nil && gActiveHost != host) {
+        KBDockBar *old = objc_getAssociatedObject(gActiveHost, &kBarKey);
+        if (old) {
+            [old removeFromSuperview];
+            objc_setAssociatedObject(gActiveHost, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    gActiveHost = host;
+
+    if (strip < needed) {
+        CGFloat applied = [objc_getAssociatedObject(host, &kAppliedKey) doubleValue];
+        CGFloat naturalStrip = strip - applied;
+        CGFloat delta = needed - MAX(naturalStrip, 0);
+        CGFloat shift = delta - applied;
+        CGRect f = host.frame;
+        f.origin.y -= shift;
+        f.size.height += shift;
+        host.frame = f;
+        objc_setAssociatedObject(host, &kAppliedKey, @(delta), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        for (UIView *s in host.subviews) {
+            NSString *cn = NSStringFromClass([s class]);
+            if ([cn isEqualToString:@"UIKeyboardDockView"]) {
+                s.frame = host.bounds;
+            }
+        }
+        strip = needed;
+    }
+
+    NSString *fp = KBFingerprint(style);
+    BOOL rebuild = (bar == nil) || ![fp isEqualToString:objc_getAssociatedObject(host, &kFingerprintKey) ?: @""];
+
+    if (bar == nil) {
+        bar = [[KBDockBar alloc] initWithFrame:CGRectZero];
+        objc_setAssociatedObject(host, &kBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [host addSubview:bar];
+    }
+    CGFloat w = host.bounds.size.width;
+    if (bar.frame.size.width != w || rebuild) {
+        bar.frame = CGRectMake(0, host.bounds.size.height - needed, w, needed);
+    } else {
+        bar.frame = CGRectMake(0, host.bounds.size.height - needed, w, needed);
+    }
+    if (rebuild) {
+        [bar reloadWithStyle:style];
+        objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        os_log(KBLog(), "bar built rows=%d needed=%.0f host=%.0f/%.0f strip=%.0f prog=%{public}s",
+               rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());
+    }
+    [host bringSubviewToFront:bar];
+    if (style.hideGlobeMic) KBHideDockItems(host);
+}
+
+static void (*OrigHostLayout)(id, SEL);
+static void HookedHostLayout(id self, SEL _cmd) {
+    if (OrigHostLayout) OrigHostLayout(self, _cmd);
+    @try {
+        KBInstallInHost((UIView *)self);
+    } @catch (NSException *e) {
+        os_log(KBLog(), "layout exception %{public}s", e.reason.UTF8String);
+    }
+}
+
+static void KBReload(CFNotificationCenterRef center, void *observer, CFStringRef name,
+                     const void *object, CFDictionaryRef info) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSMutableArray<UIView *> *hosts = [NSMutableArray array];
+        for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+            if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *w in ((UIWindowScene *)sc).windows) {
+                for (UIView *v in w.subviews) {
+                    if ([v isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) [hosts addObject:v];
+                }
+            }
+        }
+        for (UIView *h in hosts) {
+            objc_setAssociatedObject(h, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [h setNeedsLayout];
+            KBInstallInHost(h);
+        }
+    });
+}
+
+__attribute__((constructor)) static void TweakInitialize(void) {
+    os_log(KBLog(), "ApelinLoaded %{public}s in %{public}s", APELIN_BUILD_ID, getprogname());
+
+    Class hostClass = objc_getClass("UIInputSetHostView");
+    if (hostClass == Nil) return;
+
+    MSHookMessageEx(hostClass, @selector(layoutSubviews), (IMP)HookedHostLayout, (IMP *)&OrigHostLayout);
+
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, KBReload,
+                                    (__bridge CFStringRef)KBReloadNote, NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+}

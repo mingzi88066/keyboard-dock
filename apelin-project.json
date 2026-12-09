@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "projectID": "c1df8d4b-5c27-4105-b99a-d72868e7b3f6",
+  "kind": "workspace",
+  "buildSystem": "external",
+  "displayName": "键盘log",
+  "autoName": false,
+  "external": {
+    "script": "apelin/build.sh",
+    "interpreter": "sh"
+  }
+}

@@ -1,0 +1,5 @@
+# .gitignore
+Ref/
+Builds/
+*.deb
+.DS_Store
