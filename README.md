@@ -11,6 +11,9 @@
   光标左移/右移、输入法切换、听写、换行、文首、文末；每个按钮位置可选任意一种或留空
 - 按钮宽度/高度/圆角/字号/图标大小/粗体/背景色/文字颜色/边框颜色可调
 - 隐藏系统地球与听写图标
+- **常用语分组**：10 个分组，按钮类型选「文本分组」后点击弹出该组常用语，点一条直接插入
+- **剪贴板历史**：复制即记录（在 `UIPasteboard` 写入侧挂钩，不读剪贴板，**不会触发 iOS 16 的"已粘贴"提示**），条数可配，点历史条目直接插入
+- **选中文本菜单**：系统编辑菜单里注入「常用语」子菜单（`buildMenuWithBuilder:`，只用公开 API）
 - 设置位于「设置 ▸ 键盘 Dock 栏」（PreferenceLoader）
 
 ## 实现要点
@@ -28,13 +31,40 @@
 
 ## 构建
 
-包由 `apelin/build.sh` 通过 `apelin_project_build` 构建（外部构建，无 Theos）：
-clang 编译 `Sources/*.m` 为 `KBDock.dylib`，`SourcesPrefs/*.m` + `Sources/KBSettings.m`
-为 `KBDockPrefs` 偏好面板，`ldid -S` 签名后打包为 deb。
+两条路，产物一致：
+
+**1) Apelin（原构建方式）**
 
 ```sh
 # 在 Apelin 里：apelin_project_build（debug / release，roothide 目标）
 ```
+
+包由 `apelin/build.sh` 通过 `apelin_project_build` 构建（外部构建，无 Theos）：
+clang 编译 `Sources/*.m` 为 `KBDock.dylib`，`SourcesPrefs/*.m` + `Sources/KBSettings.m`
+为 `KBDockPrefs` 偏好面板，`ldid -S` 签名后打包为 deb。
+
+**2) 纯 Linux 交叉编译（不需要 Theos / macOS）**
+
+```sh
+export THEOS=/opt/theos            # 只用它的 SDK 与 ld64 包装器
+./tools/build-linux.sh all         # roothide + rootless 两个 deb
+./tools/build-linux.sh roothide    # 只出 roothide
+```
+
+依赖：iOS SDK（`$THEOS/sdks/iPhoneOS16.5.sdk`）、clang、`tools/ld64-shim.sh`
+（把 Apple ld 的 `-iphoneos_version_min` / `-mllvm` 翻译成 `ld64.lld` 认识的
+`-platform_version`，放到 `$THEOS/toolchain/linux/iphone/bin/ld64`）。
+
+产物：
+
+```
+packages/com.apelin.keyboarddock_1.3.0_iphoneos-arm64e.deb   roothide
+packages/com.apelin.keyboarddock_1.3.0_iphoneos-arm64.deb    rootless（/var/jb）
+```
+
+> Linux 上的 `ld64.lld` 不会把 Mach-O 头标成 `arm64e`，所以切片是 arm64
+> （arm64e 设备以兼容模式加载，功能不受影响）。需要真正的 arm64e 切片时用
+> macOS + Xcode 工具链构建。
 
 `vendor/` 内是 substrate 头文件与链接桩、Preferences 链接桩，均来自 Apelin 的
 开发扩展（MIT），与设备上的 jbroot 无关，路径可随越狱重命名。
@@ -51,5 +81,9 @@ icli log stream --predicate 'subsystem == "com.apelin.keyboarddock"'
 
 ## 已知差异（相对原版）
 
-未复刻：常用语/文本分组、剪贴板历史（原版由独立的 `NiceLogXPasted` 注入
-`pasted` 进程实现）、翻译、应用排除名单、按钮主题库。
+- 主题库（原版 6 套 `dockthemes.plist`）未复刻，改为全局样式 + 单按钮覆盖
+- 跨设备剪贴板接力未复刻（原版用独立的 `NiceLogXPasted` 注入 `pasted` 进程）
+- 翻译（百度 / 谷歌 API）、分词未复刻
+- 微信 / QQ 私有输入菜单（`MMMenuItem`）未复刻，只注入系统编辑菜单
+
+逆向过程与原理还原见 [`docs/NiceLogX-逆向分析.md`](docs/NiceLogX-逆向分析.md)。

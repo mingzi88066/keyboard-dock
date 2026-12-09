@@ -29,6 +29,14 @@
   此时加高 host 视图，App 的键盘让位会跟着更新。
 - 注入了 `com.apple.UIKit`，故所有 UIKit 进程（含 SpringBoard）都会加载。
 
+## 新增模块（1.3.0）
+
+- `Sources/KBClipboard.m` — 在 `UIPasteboard` 的 `setString:` / `setStrings:` /
+  `setItems:` 写入侧记录历史，避免读剪贴板触发 iOS 16 的粘贴提示。
+- `Sources/KBEditMenu.m` — `-[UIResponder buildMenuWithBuilder:]` 注入「常用语」子菜单。
+- `tools/build-linux.sh` — 纯 Linux 交叉编译（SDK + clang + `ld64-shim.sh`），
+  产出 `packages/*.deb`，roothide 与 rootless 各一个。
+
 ## 验证
 
 - `apelin_package_confirm_loaded` 用 target `SpringBoard` + `respring: true`。

@@ -194,6 +194,9 @@ static void KBReload(CFNotificationCenterRef center, void *observer, CFStringRef
 __attribute__((constructor)) static void TweakInitialize(void) {
     os_log(KBLog(), "ApelinLoaded %{public}s in %{public}s", APELIN_BUILD_ID, getprogname());
 
+    KBClipboardInstall();
+    KBEditMenuInstall();
+
     Class hostClass = objc_getClass("UIInputSetHostView");
     if (hostClass == Nil) return;
     MSHookMessageEx(hostClass, @selector(layoutSubviews), (IMP)HookedHostLayout, (IMP *)&OrigHostLayout);

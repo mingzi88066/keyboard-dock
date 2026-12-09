@@ -3,3 +3,4 @@ Ref/
 Builds/
 *.deb
 .DS_Store
+packages/

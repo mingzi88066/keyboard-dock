@@ -68,7 +68,7 @@ void KBHistoryClear(void) {
     KBStoreSet(@"hisMark", @0);
 }
 
-static void KBHistoryPush(NSString *text) {
+void KBHistoryRecord(NSString *text) {
     if (text.length == 0) return;
     NSMutableArray *list = [KBHistory() mutableCopy];
     [list removeObject:text];
@@ -89,7 +89,7 @@ void KBHistorySync(void) {
     KBStoreSet(@"hisMark", @(count));
     NSString *text = pb.string;
     if (text.length == 0) return;
-    KBHistoryPush(text);
+    KBHistoryRecord(text);
 }
 
 #pragma mark - phrases

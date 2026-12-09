@@ -43,6 +43,7 @@ void KBNoteFocus(void);
 
 /// Clipboard history (newest first) and phrases groups.
 NSArray<NSString *> *KBHistory(void);
+void KBHistoryRecord(NSString *text);
 void KBHistoryClear(void);
 void KBHistorySync(void);
 NSString *KBPhraseGroupName(int idx);
@@ -57,5 +58,9 @@ void KBPresentList(NSString *title, NSArray<NSString *> *items, void (^onPick)(N
 
 /// Shared bar view class name check.
 BOOL KBIsOurView(UIView *view);
+
+/// 安装剪贴板监听（复制即记录）与编辑菜单注入。由 Tweak.m 在构造时调用。
+void KBClipboardInstall(void);
+void KBEditMenuInstall(void);
 
 NS_ASSUME_NONNULL_END
