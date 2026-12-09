@@ -60,7 +60,7 @@ static void *kActionKey;
             [stack.bottomAnchor constraintEqualToAnchor:scroll.bottomAnchor],
             [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
             [stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
-            [stack.widthAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
+            [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
         ]];
 
         NSInteger end = MIN((r + 1) * 5, (NSInteger)all.count);

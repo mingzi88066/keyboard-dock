@@ -32,14 +32,14 @@ static CGFloat KBStripHeight(UIView *host, UIView **outRemote) {
     UIView *dock = nil;
     for (UIView *s in host.subviews) {
         NSString *cn = NSStringFromClass([s class]);
-        if ([cn containsString:@"RemoteKeyboard"] || [cn containsString:@"KeyboardLayout"] ||
-            [cn containsString:@"KeyboardView"]) {
-            if (s.frame.size.height >= remoteH) {
-                remoteH = s.frame.size.height;
-                remote = s;
-            }
-        } else if ([cn isEqualToString:@"UIKeyboardDockView"]) {
+        if ([cn isEqualToString:@"UIKeyboardDockView"]) {
             dock = s;
+            continue;
+        }
+        if ([cn containsString:@"DockBar"]) continue;
+        if (s.frame.size.height >= remoteH) {
+            remoteH = s.frame.size.height;
+            remote = s;
         }
     }
     if (remote == nil && dock != nil) remoteH = host.bounds.size.height - 0;
@@ -109,7 +109,16 @@ static void KBInstallInHost(UIView *host) {
     CGFloat screenH = host.window.bounds.size.height;
     CGFloat remoteH = remote.bounds.size.height;
     BOOL tooTall = (screenH > 1 && hostH > screenH * 0.72);
-    if (!gKeyboardVisible || remoteH < 80 || tooTall || host.alpha < 0.05 || host.hidden) {
+    BOOL remoteVisible = (remote.window != nil);
+    static NSTimeInterval lastDiag;
+    NSTimeInterval nowDiag = [NSDate date].timeIntervalSince1970;
+    if (nowDiag - lastDiag > 1.0) {
+        lastDiag = nowDiag;
+        os_log(KBLog(), "diag hostY=%.0f hostH=%.0f remoteH=%.0f rHid=%d rA=%.2f vis=%d screen=%.0f prog=%{public}s",
+               host.frame.origin.y, hostH, remoteH, (int)remote.hidden, remote.alpha,
+               (int)gKeyboardVisible, screenH, getprogname());
+    }
+    if (hostH < 100 || !remoteVisible || !gKeyboardVisible || remoteH < 80 || tooTall || host.alpha < 0.05 || host.hidden) {
         KBDockBar *hidden = objc_getAssociatedObject(host, &kBarKey);
         hidden.alpha = 0;
         return;
@@ -163,16 +172,18 @@ static void KBInstallInHost(UIView *host) {
     }
     if (bar.superview != container) [bar removeFromSuperview], [container addSubview:bar];
     CGFloat w = host.bounds.size.width;
-    CGFloat containerH = container.bounds.size.height > 1 ? container.bounds.size.height : host.window.bounds.size.height;
+    CGFloat containerH = host.window.bounds.size.height > 1 ? host.window.bounds.size.height : container.bounds.size.height;
     CGFloat y = host.frame.origin.y + host.bounds.size.height - needed + style.offsetY;
     if (y + needed > containerH) y = containerH - needed;
+    if (y + needed > screenH) y = screenH - needed;
     if (y < 0) y = 0;
     bar.frame = CGRectMake(host.frame.origin.x, y, w, needed);
     if (rebuild) {
         [bar reloadWithStyle:style dark:dark];
         objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        os_log(KBLog(), "bar built rows=%d needed=%.0f host=%.0f/%.0f strip=%.0f prog=%{public}s",
-               rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());
+        os_log(KBLog(), "bar built rows=%d needed=%.0f hostY=%.0f hostH=%.0f hostW=%.0f barY=%.0f barW=%.0f prog=%{public}s",
+               rows, needed, host.frame.origin.y, hostH, host.frame.size.width, bar.frame.origin.y,
+               bar.frame.size.width, getprogname());
     }
     bar.alpha = 1;
     [container bringSubviewToFront:bar];
@@ -186,6 +197,20 @@ static void HookedHostLayout(id self, SEL _cmd) {
         KBInstallInHost((UIView *)self);
     } @catch (NSException *e) {
         os_log(KBLog(), "layout exception %{public}s", e.reason.UTF8String);
+    }
+}
+
+static void KBCollectHosts(UIView *view, NSMutableArray<UIView *> *out);
+
+static void KBRefreshHosts(void) {
+    NSMutableArray<UIView *> *hosts = [NSMutableArray array];
+    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows) KBCollectHosts(w, hosts);
+    }
+    for (UIView *v in hosts) {
+        objc_setAssociatedObject(v, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        KBInstallInHost(v);
     }
 }
 
@@ -219,11 +244,20 @@ __attribute__((constructor)) static void TweakInitialize(void) {
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserverForName:UIKeyboardWillShowNotification object:nil queue:[NSOperationQueue mainQueue]
-                usingBlock:^(NSNotification *n) { gKeyboardVisible = YES; }];
+                usingBlock:^(NSNotification *n) {
+                    gKeyboardVisible = YES;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                                   dispatch_get_main_queue(), ^{ KBRefreshHosts(); });
+                }];
     [nc addObserverForName:UIKeyboardDidShowNotification object:nil queue:[NSOperationQueue mainQueue]
-                usingBlock:^(NSNotification *n) { gKeyboardVisible = YES; }];
+                usingBlock:^(NSNotification *n) {
+                    gKeyboardVisible = YES;
+                    KBRefreshHosts();
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                                   dispatch_get_main_queue(), ^{ KBRefreshHosts(); });
+                }];
     [nc addObserverForName:UIKeyboardWillHideNotification object:nil queue:[NSOperationQueue mainQueue]
-                usingBlock:^(NSNotification *n) { gKeyboardVisible = NO; }];
+                usingBlock:^(NSNotification *n) { gKeyboardVisible = NO; KBRefreshHosts(); }];
     [nc addObserverForName:UIKeyboardDidHideNotification object:nil queue:[NSOperationQueue mainQueue]
                 usingBlock:^(NSNotification *n) {
                     gKeyboardVisible = NO;
@@ -240,4 +274,9 @@ __attribute__((constructor)) static void TweakInitialize(void) {
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, KBReload,
                                     (__bridge CFStringRef)KBReloadNote, NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
+}
+
+static void KBCollectHosts(UIView *view, NSMutableArray<UIView *> *out) {
+    if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) [out addObject:view];
+    for (UIView *s in view.subviews) KBCollectHosts(s, out);
 }
