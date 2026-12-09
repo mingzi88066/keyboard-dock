@@ -49,6 +49,8 @@ NSArray<NSString *> *KBExcludedApps(void);
 BOOL KBInExcludedApp(void);
 
 /// Floating list above the keyboard; calls `onPick` with the chosen row.
+KBStyle KBSettingsLoadForDark(BOOL dark);
+
 void KBPresentList(NSString *title, NSArray<NSString *> *items, void (^onPick)(NSString *));
 
 /// Shared bar view class name check.

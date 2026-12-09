@@ -158,6 +158,17 @@ static NSDictionary *KBStyleDefaults(void);
     [s addObject:[self kbText:@"背景颜色" key:@"bgColor" def:@""]];
     [s addObject:[self kbText:@"文字颜色" key:@"textColor" def:@""]];
     [s addObject:[self kbText:@"边框颜色" key:@"borderColor" def:@""]];
+    [s addObject:[self kbText:@"暗黑模式 背景颜色" key:@"bgColorDark" def:@""]];
+    [s addObject:[self kbText:@"暗黑模式 文字颜色" key:@"textColorDark" def:@""]];
+    [s addObject:[self kbText:@"暗黑模式 边框颜色" key:@"borderColorDark" def:@""]];
+
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"主题"]];
+    PSSpecifier *themeFooter = [PSSpecifier groupSpecifierWithName:@""];
+    [themeFooter setProperty:@"保存当前尺寸、颜色和按钮布局为一套主题，之后可一键切换。" forKey:@"footerText"];
+    [s addObject:themeFooter];
+    [s addObject:[self kbButton:@"保存当前为主题…" action:@selector(saveTheme:)]];
+    [s addObject:[self kbButton:@"选择主题" action:@selector(pickTheme:)]];
+    [s addObject:[self kbButton:@"删除主题" action:@selector(deleteTheme:)]];
 
     [s addObject:[PSSpecifier groupSpecifierWithName:@""]];
     [s addObject:[self kbButton:@"恢复默认设置" action:@selector(resetAll:)]];
@@ -249,6 +260,77 @@ NSDictionary *KBStyleDefaults(void) {
     __weak typeof(self) weakSelf = self;
     vc.onSaved = ^{ [weakSelf reloadSpecifiers]; };
     [self.navigationController pushViewController:vc animated:YES];
+}
+
+- (NSArray<NSString *> *)kbThemeKeys {
+    NSMutableArray *keys = [NSMutableArray arrayWithArray:@[
+        @"rows", @"btnWidth", @"btnHeight", @"radius", @"iconSize", @"fontSize", @"bold",
+        @"offsetX", @"offsetY", @"useIcons", @"hideGlobeMic", @"hideDictation",
+        @"bgColor", @"textColor", @"borderColor",
+        @"bgColorDark", @"textColorDark", @"borderColorDark"
+    ]];
+    for (int r = 1; r <= 3; r++) {
+        for (int c = 1; c <= 5; c++) [keys addObject:[NSString stringWithFormat:@"r%dc%d", r, c]];
+    }
+    return keys;
+}
+
+- (NSDictionary *)kbThemes {
+    id v = KBGet(@"themes");
+    return [v isKindOfClass:[NSDictionary class]] ? v : @{};
+}
+
+- (void)saveTheme:(PSSpecifier *)sender {
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"保存主题"
+                                                               message:@"给当前设置起个名字"
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"主题名称"; }];
+    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        NSString *name = [[ac.textFields.firstObject.text ?: @""
+                          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] copy];
+        if (name.length == 0) return;
+        NSMutableDictionary *snap = [NSMutableDictionary dictionary];
+        for (NSString *k in [self kbThemeKeys]) {
+            id v = KBGet(k);
+            if (v) snap[k] = v;
+        }
+        NSMutableDictionary *all = [[self kbThemes] mutableCopy];
+        all[name] = snap;
+        KBSet(@"themes", all);
+        [self reloadSpecifiers];
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)pickTheme:(PSSpecifier *)sender {
+    NSDictionary *all = [self kbThemes];
+    if (all.count == 0) {
+        [self kbAlert:@"还没有保存的主题" options:@[@"好"] titles:nil current:nil handler:^(id v) {}];
+        return;
+    }
+    NSArray *names = [all.allKeys sortedArrayUsingSelector:@selector(compare:)];
+    [self kbAlert:@"选择主题" options:names titles:nil current:nil handler:^(id name) {
+        NSDictionary *snap = all[name];
+        for (NSString *k in snap) KBSet(k, snap[k]);
+        [self reloadSpecifiers];
+    }];
+}
+
+- (void)deleteTheme:(PSSpecifier *)sender {
+    NSDictionary *all = [self kbThemes];
+    if (all.count == 0) {
+        [self kbAlert:@"还没有保存的主题" options:@[@"好"] titles:nil current:nil handler:^(id v) {}];
+        return;
+    }
+    NSArray *names = [all.allKeys sortedArrayUsingSelector:@selector(compare:)];
+    [self kbAlert:@"删除主题" options:names titles:nil current:nil handler:^(id name) {
+        NSMutableDictionary *m = [all mutableCopy];
+        [m removeObjectForKey:name];
+        KBSet(@"themes", m);
+        [self reloadSpecifiers];
+    }];
 }
 
 - (void)resetAll:(PSSpecifier *)sender {

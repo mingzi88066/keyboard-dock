@@ -65,7 +65,8 @@ static void KBInstallInHost(UIView *host) {
     if (host == nil || ![host isKindOfClass:[UIView class]]) return;
     if (host.bounds.size.height < 20) return;
 
-    KBStyle style = KBSettingsLoad();
+    BOOL dark = (host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    KBStyle style = KBSettingsLoadForDark(dark);
     KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
 
     if (!style.enabled || KBInExcludedApp()) {

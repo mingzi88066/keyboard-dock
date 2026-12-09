@@ -160,3 +160,14 @@ KBStyle KBSettingsLoad(void) {
 BOOL KBSettingsMonitorClipboard(void) {
     return KBBool(@"monitorClipboard", YES);
 }
+
+KBStyle KBSettingsLoadForDark(BOOL dark) {
+    KBStyle s = KBSettingsLoad();
+    NSString *bg = dark ? KBValue(@"bgColorDark") : nil;
+    NSString *bd = dark ? KBValue(@"borderColorDark") : nil;
+    NSString *fg = dark ? KBValue(@"textColorDark") : nil;
+    if ([bg isKindOfClass:[NSString class]] && bg.length) s.bgColor = KBColor(bg, s.bgColor);
+    if ([bd isKindOfClass:[NSString class]] && bd.length) s.borderColor = KBColor(bd, s.borderColor);
+    if ([fg isKindOfClass:[NSString class]] && fg.length) s.textColor = KBColor(fg, s.textColor);
+    return s;
+}
