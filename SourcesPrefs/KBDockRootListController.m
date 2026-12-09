@@ -1,5 +1,6 @@
 #import "KBDock.h"
 #import <Preferences/PSListController.h>
+#import "KBPromptEditor.h"
 #import <objc/runtime.h>
 #import <os/log.h>
 #import <notify.h>
@@ -103,6 +104,26 @@ static NSDictionary *KBStyleDefaults(void);
         }
     }
 
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"剪贴板历史"]];
+    PSSpecifier *monitor = [self kbSwitch:@"监听剪贴板" key:@"monitorClipboard" def:YES];
+    [monitor setProperty:@"复制文本后自动记入历史，点“历史”按钮即可插入。" forKey:@"footerText"];
+    [s addObject:monitor];
+    [s addObject:[self kbButton:[NSString stringWithFormat:@"历史记录条数：%@",
+                                 KBGet(@"historyLimit") ?: @150] action:@selector(pickHistoryLimit:)]];
+    [s addObject:[self kbButton:[NSString stringWithFormat:@"清空历史记录（%lu 条）",
+                                 (unsigned long)KBHistory().count] action:@selector(clearHistory:)]];
+    [s addObject:[self kbText:@"排除应用（逗号分隔 Bundle ID）" key:@"excludeApps" def:@""]];
+
+    [s addObject:[PSSpecifier groupSpecifierWithName:@"常用语"]];
+    for (int g = 1; g <= 10; g++) {
+        NSString *name = KBPhraseGroupName(g) ?: [NSString stringWithFormat:@"第 %d 组", g];
+        NSString *title = [NSString stringWithFormat:@"%@（%lu 条）", name,
+                           (unsigned long)KBPhraseGroup(g).count];
+        PSSpecifier *sp = [self kbButton:title action:@selector(editGroup:)];
+        [sp setProperty:@(g) forKey:@"groupIndex"];
+        [s addObject:sp];
+    }
+
     [s addObject:[PSSpecifier groupSpecifierWithName:@"按钮外观"]];
     NSDictionary *sizes = @{@"btnWidth": @[@36, @40, @44, @48, @52, @56],
                             @"btnHeight": @[@26, @28, @30, @32, @36, @40],
@@ -194,6 +215,27 @@ NSDictionary *KBStyleDefaults(void) {
         KBSet(key, v);
         [self reloadSpecifiers];
     }];
+}
+
+- (void)pickHistoryLimit:(PSSpecifier *)sender {
+    [self kbAlert:@"历史记录条数" options:@[@50, @100, @150, @200, @300, @500] titles:nil
+          current:KBGet(@"historyLimit") ?: @150 handler:^(id v) {
+        KBSet(@"historyLimit", v);
+        [self reloadSpecifiers];
+    }];
+}
+
+- (void)clearHistory:(PSSpecifier *)sender {
+    KBHistoryClear();
+    [self reloadSpecifiers];
+}
+
+- (void)editGroup:(PSSpecifier *)sender {
+    NSInteger g = [[sender propertyForKey:@"groupIndex"] integerValue];
+    KBPromptEditorController *vc = [[KBPromptEditorController alloc] initWithGroup:g];
+    __weak typeof(self) weakSelf = self;
+    vc.onSaved = ^{ [weakSelf reloadSpecifiers]; };
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 - (void)resetAll:(PSSpecifier *)sender {

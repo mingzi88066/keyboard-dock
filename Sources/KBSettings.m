@@ -43,23 +43,37 @@ static UIColor *KBColor(NSString *hex, UIColor *fallback) {
 static const char *const kActions[] = {
     "selectall", "mark", "copy", "cut", "paste", "delete", "clear", "closekbd",
     "undo", "redo", "cursorleft", "cursorright", "inputmode", "dictate",
-    "newline", "textstart", "textend",
+    "newline", "textstart", "textend", "history",
+    "textgroup1", "textgroup2", "textgroup3", "textgroup4", "textgroup5",
+    "textgroup6", "textgroup7", "textgroup8", "textgroup9", "textgroup10",
 };
 static const char *const kTitles[] = {
     "全选", "标记", "复制", "剪切", "粘贴", "退格", "清空", "关闭",
     "撤销", "重做", "左移", "右移", "输入法", "听写",
-    "换行", "文首", "文末",
+    "换行", "文首", "文末", "历史",
+    "常用语1", "常用语2", "常用语3", "常用语4", "常用语5",
+    "常用语6", "常用语7", "常用语8", "常用语9", "常用语10",
 };
 static const char *const kSymbols[] = {
     "text.cursor", "flag", "doc.on.doc", "scissors", "doc.on.clipboard", "delete.left",
     "xmark.circle", "keyboard.chevron.compact.down", "arrow.uturn.backward",
     "arrow.uturn.forward", "arrow.left", "arrow.right", "globe", "mic",
-    "return", "arrow.up.to.line", "arrow.down.to.line",
+    "return", "arrow.up.to.line", "arrow.down.to.line", "clock.arrow.circlepath",
+    "chevron.left.forwardslash.chevron.right", "chevron.left.forwardslash.chevron.right",
+    "chevron.left.forwardslash.chevron.right", "chevron.left.forwardslash.chevron.right",
+    "chevron.left.forwardslash.chevron.right", "chevron.left.forwardslash.chevron.right",
+    "chevron.left.forwardslash.chevron.right", "chevron.left.forwardslash.chevron.right",
+    "chevron.left.forwardslash.chevron.right", "chevron.left.forwardslash.chevron.right",
+    "chevron.left.forwardslash.chevron.right",
 };
 
 static const int kActionCount = (int)(sizeof(kActions) / sizeof(kActions[0]));
 
 NSString *KBActionTitle(NSString *action) {
+    if ([action hasPrefix:@"textgroup"]) {
+        NSString *n = KBPhraseGroupName([[action substringFromIndex:9] intValue]);
+        if (n.length) return n;
+    }
     for (int i = 0; i < kActionCount; i++) {
         if ([action isEqualToString:@(kActions[i])]) return @(kTitles[i]);
     }
@@ -101,16 +115,16 @@ static NSArray<NSString *> *KBRowFor(int n, NSArray<NSString *> *def) {
 
 NSArray<NSArray<NSString *> *> *KBActionRows(void) {
     return @[
-        KBRowFor(1, @[@"selectall", @"copy", @"cut", @"paste", @"undo"]),
-        KBRowFor(2, @[@"cursorleft", @"cursorright", @"newline", @"inputmode", @"closekbd"]),
+        KBRowFor(1, @[@"selectall", @"copy", @"paste", @"undo", @"dictate"]),
+        KBRowFor(2, @[@"textgroup1", @"history", @"cursorleft", @"cursorright", @"closekbd"]),
         KBRowFor(3, @[@"mark", @"delete", @"clear", @"redo", @"textend"]),
     ];
 }
 
 NSString *KBActionDefaultForSlot(int r, int c) {
     NSArray<NSArray<NSString *> *> *defs = @[
-        @[@"selectall", @"copy", @"cut", @"paste", @"undo"],
-        @[@"cursorleft", @"cursorright", @"newline", @"inputmode", @"closekbd"],
+        @[@"selectall", @"copy", @"paste", @"undo", @"dictate"],
+        @[@"textgroup1", @"history", @"cursorleft", @"cursorright", @"closekbd"],
         @[@"mark", @"delete", @"clear", @"redo", @"textend"],
     ];
     if (r < 1 || r > 3 || c < 1 || c > 5) return @"none";
@@ -138,4 +152,8 @@ KBStyle KBSettingsLoad(void) {
     s.borderColor = KBColor(bd, [UIColor colorWithWhite:0.55 alpha:0.35]);
     s.textColor = KBColor(fg, nil);
     return s;
+}
+
+BOOL KBSettingsMonitorClipboard(void) {
+    return KBBool(@"monitorClipboard", YES);
 }

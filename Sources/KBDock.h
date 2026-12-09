@@ -19,6 +19,7 @@ typedef struct {
 
 /// Settings snapshot, re-read on the reload notification.
 KBStyle KBSettingsLoad(void);
+BOOL KBSettingsMonitorClipboard(void);
 
 /// Ordered action ids per row (NSArray<NSArray<NSString *> *>).
 NSArray<NSArray<NSString *> *> *KBActionRows(void);
@@ -32,6 +33,21 @@ NSString *KBActionTitle(NSString *action);
 
 /// Performs an action on the current text input.
 void KBActionPerform(NSString *action);
+
+/// Inserts text at the caret of the focused input.
+void KBInsertText(NSString *text);
+
+/// Clipboard history (newest first) and phrases groups.
+NSArray<NSString *> *KBHistory(void);
+void KBHistoryClear(void);
+void KBHistorySync(void);
+NSString *KBPhraseGroupName(int idx);
+NSArray<NSString *> *KBPhraseGroup(int idx);
+NSArray<NSString *> *KBExcludedApps(void);
+BOOL KBInExcludedApp(void);
+
+/// Floating list above the keyboard; calls `onPick` with the chosen row.
+void KBPresentList(NSString *title, NSArray<NSString *> *items, void (^onPick)(NSString *));
 
 /// Shared bar view class name check.
 BOOL KBIsOurView(UIView *view);

@@ -65,10 +65,11 @@ static void KBInstallInHost(UIView *host) {
     KBStyle style = KBSettingsLoad();
     KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
 
-    if (!style.enabled) {
+    if (!style.enabled || KBInExcludedApp()) {
         if (bar) { [bar removeFromSuperview]; objc_setAssociatedObject(host, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN); }
         return;
     }
+    KBHistorySync();
 
     int rows = 0;
     for (NSArray<NSString *> *r in KBActionRows()) {

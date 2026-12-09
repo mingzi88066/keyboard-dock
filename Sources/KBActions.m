@@ -63,6 +63,17 @@ static void KBMoveCursor(int delta) {
 
 void KBActionPerform(NSString *action) {
     if (action.length == 0) return;
+    if ([action isEqualToString:@"history"]) {
+        KBPresentList(@"剪贴板历史", KBHistory(), ^(NSString *s) { KBInsertText(s); });
+        return;
+    }
+    if ([action hasPrefix:@"textgroup"]) {
+        int idx = [[action substringFromIndex:9] intValue];
+        NSArray<NSString *> *items = KBPhraseGroup(idx);
+        KBPresentList(KBPhraseGroupName(idx) ?: [NSString stringWithFormat:@"常用语%d", idx], items,
+                      ^(NSString *s) { KBInsertText(s); });
+        return;
+    }
     UIResponder *resp = KBCurrentInput();
     if (resp == nil) {
         os_log(KBLog(), "action %{public}s: no responder", action.UTF8String);
@@ -123,4 +134,15 @@ void KBActionPerform(NSString *action) {
         if (r) input.selectedTextRange = r;
     }
     os_log(KBLog(), "action %{public}s done", action.UTF8String);
+}
+
+void KBInsertText(NSString *text) {
+    if (text.length == 0) return;
+    id<UITextInput> input = KBTextInput();
+    if (input) {
+        [input insertText:text];
+        return;
+    }
+    UIResponder *r = KBCurrentInput();
+    if (r) KBSend(@"insertText:", r);
 }
