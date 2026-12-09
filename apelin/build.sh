@@ -6,7 +6,7 @@ set -eu
 : "${APELIN_PREFIX?}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.1.0"
+PKG_VER="1.2.0"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 
@@ -33,7 +33,7 @@ PL="$stage$APELIN_PREFIX/Library/PreferenceLoader/Preferences"
 mkdir -p "$DL" "$PB" "$PL" "$stage/DEBIAN"
 
 tweak_srcs=$(ls Sources/*.m)
-prefs_srcs="SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m"
+prefs_srcs="SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m Sources/KBButtons.m"
 
 # ---- tweak dylib
 slices=""
@@ -57,7 +57,7 @@ slices=""
 for a in $ARCHS; do
   # shellcheck disable=SC2086
   clang -arch "$a" -bundle -fobjc-arc -O2 -fvisibility=hidden \
-    -ISources -Ivendor -Ivendor/prefsinclude $DEFS \
+    -ISources -ISourcesPrefs -Ivendor -Ivendor/prefsinclude $DEFS \
     -framework UIKit -framework Foundation \
     -Fvendor -framework Preferences \
     -o "$OUT/$PREFS.$a" $prefs_srcs

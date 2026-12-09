@@ -1,5 +1,6 @@
 #import "KBDock.h"
 #import "KBDockBar.h"
+#import "KBButtons.h"
 #import <os/log.h>
 #import <substrate.h>
 
@@ -75,13 +76,8 @@ static void KBInstallInHost(UIView *host) {
     }
     KBHistorySync();
 
-    int rows = 0;
-    for (NSArray<NSString *> *r in KBActionRows()) {
-        if (r.count == 0) continue;
-        if (++rows >= style.rows) break;
-    }
-    if (rows < 1) rows = 1;
-    CGFloat needed = 6.0 + rows * style.btnH + (rows - 1) * 4.0;
+    int rows = (int)KBButtonRowCount();
+    CGFloat needed = KBBarNeededHeight(style, dark);
     UIView *remote = nil;
     CGFloat strip = KBStripHeight(host, &remote);
     if (remote == nil) return;  // not the keyboard host that is presenting one
@@ -129,7 +125,7 @@ static void KBInstallInHost(UIView *host) {
     if (y > host.bounds.size.height - needed) y = host.bounds.size.height - needed;
     bar.frame = CGRectMake(x, y, w - x, needed);
     if (rebuild) {
-        [bar reloadWithStyle:style];
+        [bar reloadWithStyle:style dark:dark];
         objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         os_log(KBLog(), "bar built rows=%d needed=%.0f host=%.0f/%.0f strip=%.0f prog=%{public}s",
                rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());

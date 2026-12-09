@@ -19,6 +19,6 @@
 		<string>iPhoneOS</string>
 	</array>
 	<key>NSPrincipalClass</key>
-	<string>KBDockRootListController</string>
+	<string>KBDockRootController</string>
 </dict>
 </plist>
