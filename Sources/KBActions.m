@@ -146,3 +146,7 @@ void KBInsertText(NSString *text) {
     UIResponder *r = KBCurrentInput();
     if (r) KBSend(@"insertText:", r);
 }
+
+BOOL KBHasFocusedInput(void) {
+    return KBCurrentInput() != nil;
+}

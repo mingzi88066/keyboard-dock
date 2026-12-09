@@ -62,12 +62,26 @@ static void KBHideDockItems(UIView *host, BOOL hideDictation) {
     }
 }
 
+static void KBRemoveBar(UIView *host) {
+    KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
+    if (bar) {
+        [bar removeFromSuperview];
+        objc_setAssociatedObject(host, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(host, &kFingerprintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 static void KBInstallInHost(UIView *host) {
     if (host == nil || ![host isKindOfClass:[UIView class]]) return;
-    if (host.bounds.size.height < 20) return;
+    if (host.bounds.size.height < 20 || host.window == nil || host.window.hidden) {
+        KBRemoveBar(host);
+        return;
+    }
 
     BOOL dark = (host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
     KBStyle style = KBSettingsLoadForDark(dark);
+    if (style.offsetX > 100) style.offsetX = 100;
+    if (style.offsetX < -100) style.offsetX = -100;
     KBDockBar *bar = objc_getAssociatedObject(host, &kBarKey);
 
     if (!style.enabled || KBInExcludedApp()) {
@@ -80,7 +94,10 @@ static void KBInstallInHost(UIView *host) {
     CGFloat needed = KBBarNeededHeight(style, dark);
     UIView *remote = nil;
     CGFloat strip = KBStripHeight(host, &remote);
-    if (remote == nil) return;  // not the keyboard host that is presenting one
+    if (remote == nil) return;
+    if (!KBHasFocusedInput()) { KBRemoveBar(host); return; }
+    CGFloat screenH = host.window.bounds.size.height;
+    if (screenH > 1 && host.bounds.size.height > screenH * 0.62) return;
 
     if (gActiveHost != nil && gActiveHost != host) {
         KBDockBar *old = objc_getAssociatedObject(gActiveHost, &kBarKey);
@@ -113,24 +130,23 @@ static void KBInstallInHost(UIView *host) {
     NSString *fp = KBFingerprint(style);
     BOOL rebuild = (bar == nil) || ![fp isEqualToString:objc_getAssociatedObject(host, &kFingerprintKey) ?: @""];
 
+    UIView *container = host.superview ?: host;
     if (bar == nil) {
         bar = [[KBDockBar alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(host, &kBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [host addSubview:bar];
     }
+    if (bar.superview != container) [bar removeFromSuperview], [container addSubview:bar];
     CGFloat w = host.bounds.size.width;
-    CGFloat x = style.offsetX;
-    CGFloat y = host.bounds.size.height - needed + style.offsetY;
-    if (y < 0) y = 0;
-    if (y > host.bounds.size.height - needed) y = host.bounds.size.height - needed;
-    bar.frame = CGRectMake(x, y, w - x, needed);
+    CGFloat y = host.frame.origin.y + host.bounds.size.height - needed + style.offsetY;
+    if (y < host.frame.origin.y) y = host.frame.origin.y;
+    bar.frame = CGRectMake(host.frame.origin.x, y, w, needed);
     if (rebuild) {
         [bar reloadWithStyle:style dark:dark];
         objc_setAssociatedObject(host, &kFingerprintKey, fp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         os_log(KBLog(), "bar built rows=%d needed=%.0f host=%.0f/%.0f strip=%.0f prog=%{public}s",
                rows, needed, host.frame.size.height, host.bounds.size.width, strip, getprogname());
     }
-    [host bringSubviewToFront:bar];
+    [container bringSubviewToFront:bar];
     if (style.hideGlobeMic) KBHideDockItems(host, style.hideDictation);
 }
 

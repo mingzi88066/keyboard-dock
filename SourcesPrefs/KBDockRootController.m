@@ -2,6 +2,8 @@
 #import "KBDockButtonsController.h"
 #import "KBDock.h"
 #import "KBButtons.h"
+#import "KBSliderCell.h"
+
 #import <Preferences/PSListController.h>
 #import <objc/message.h>
 
@@ -122,7 +124,7 @@ typedef NS_ENUM(NSInteger, KBRowKind) {
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *row = self.rows[(NSUInteger)ip.row];
     if ([row[@"kind"] integerValue] == KBRowGroup) return row[@"footer"] ? 30 : 12;
-    if ([row[@"kind"] integerValue] == KBRowSlider) return 66;
+    if ([row[@"kind"] integerValue] == KBRowSlider) return 78;
     return 44;
 }
 
@@ -166,43 +168,23 @@ typedef NS_ENUM(NSInteger, KBRowKind) {
             break;
         }
         case KBRowSlider: {
+            KBSliderCell *sc = [KBSliderCell cellWithTitle:row[@"title"]];
             double val = [[self valueForRow:row] doubleValue];
-            UILabel *value = [[UILabel alloc] initWithFrame:CGRectMake(60, 2, cell.contentView.bounds.size.width - 120, 18)];
-            value.text = [NSString stringWithFormat:@"%.1f", val];
-            value.font = [UIFont systemFontOfSize:12];
-            value.textAlignment = NSTextAlignmentCenter;
-            value.tag = 800 + ip.row;
-            [cell.contentView addSubview:value];
-
-            UIButton *minus = [UIButton buttonWithType:UIButtonTypeSystem];
-            minus.frame = CGRectMake(96, 26, 32, 30);
-            [minus setTitle:@"-" forState:UIControlStateNormal];
-            minus.backgroundColor = [UIColor tertiarySystemFillColor];
-            minus.layer.cornerRadius = 6;
-            minus.tag = 600 + ip.row;
-            [minus addTarget:self action:@selector(stepDown:) forControlEvents:UIControlEventTouchUpInside];
-            [cell.contentView addSubview:minus];
-
-            UIButton *plus = [UIButton buttonWithType:UIButtonTypeSystem];
-            plus.frame = CGRectMake(cell.contentView.bounds.size.width - 46, 26, 32, 30);
-            plus.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-            [plus setTitle:@"+" forState:UIControlStateNormal];
-            plus.backgroundColor = [UIColor tertiarySystemFillColor];
-            plus.layer.cornerRadius = 6;
-            plus.tag = 500 + ip.row;
-            [plus addTarget:self action:@selector(stepUp:) forControlEvents:UIControlEventTouchUpInside];
-            [cell.contentView addSubview:plus];
-
-            UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(132, 26,
-                                                                     cell.contentView.bounds.size.width - 190, 30)];
-            sl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-            sl.minimumValue = [row[@"min"] floatValue];
-            sl.maximumValue = [row[@"max"] floatValue];
-            sl.value = (float)val;
-            sl.tag = 900 + ip.row;
-            [sl addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
-            [cell.contentView addSubview:sl];
-            break;
+            sc.slider.minimumValue = [row[@"min"] floatValue];
+            sc.slider.maximumValue = [row[@"max"] floatValue];
+            sc.slider.value = (float)val;
+            sc.slider.tag = 900 + ip.row;
+            sc.minusButton.tag = 600 + ip.row;
+            sc.plusButton.tag = 500 + ip.row;
+            sc.valueLabel.tag = 800 + ip.row;
+            sc.valueLabel.text = [NSString stringWithFormat:@"%.1f", val];
+            [sc.slider addTarget:self action:@selector(sliderChanged:)
+                forControlEvents:UIControlEventValueChanged];
+            [sc.minusButton addTarget:self action:@selector(stepDown:)
+                     forControlEvents:UIControlEventTouchUpInside];
+            [sc.plusButton addTarget:self action:@selector(stepUp:)
+                    forControlEvents:UIControlEventTouchUpInside];
+            return sc;
         }
         case KBRowButton:
             cell.textLabel.textColor = [UIColor systemBlueColor];

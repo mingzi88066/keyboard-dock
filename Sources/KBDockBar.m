@@ -36,19 +36,21 @@ static void *kActionKey;
 
     CGFloat w = self.bounds.size.width;
     if (w <= 0) w = [UIScreen mainScreen].bounds.size.width;
+    CGFloat inset = MAX(-60.0, MIN(60.0, style.offsetX));
+    CGFloat rowW = MAX(120.0, w - inset * 2);
 
     CGFloat y = kPad;
     for (NSInteger r = 0; r < rowCount; r++) {
         CGFloat rowH = KBButtonRowHeight(style, dark, r);
-        UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, y, w, rowH)];
+        UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(inset, y, rowW, rowH)];
         scroll.showsHorizontalScrollIndicator = NO;
         scroll.alwaysBounceHorizontal = YES;
         scroll.backgroundColor = [UIColor clearColor];
 
-        UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, w, rowH)];
+        UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, rowW, rowH)];
         stack.axis = UILayoutConstraintAxisHorizontal;
         stack.spacing = kGap;
-        stack.alignment = UIStackViewAlignmentCenter;
+        stack.alignment = UIStackViewAlignmentFill;
         stack.translatesAutoresizingMaskIntoConstraints = NO;
         [scroll addSubview:stack];
         [NSLayoutConstraint activateConstraints:@[
@@ -66,10 +68,7 @@ static void *kActionKey;
             UIButton *b = [self buttonForItem:item style:st];
             b.translatesAutoresizingMaskIntoConstraints = NO;
             [stack addArrangedSubview:b];
-            [NSLayoutConstraint activateConstraints:@[
-                [b.widthAnchor constraintEqualToConstant:MAX(24.0, st.btnW)],
-                [b.heightAnchor constraintEqualToConstant:MAX(20.0, st.btnH)],
-            ]];
+            [b.widthAnchor constraintEqualToConstant:MAX(24.0, st.btnW)].active = YES;
             [self.buttons addObject:b];
         }
         UIView *spacer = [[UIView alloc] init];
