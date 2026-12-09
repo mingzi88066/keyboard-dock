@@ -20,7 +20,7 @@ LIPO="${LIPO:-$TCBIN/lipo}"
 LD64="${LD64:-$TCBIN/ld64}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.3.1"
+PKG_VER="1.3.2"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 

@@ -75,7 +75,10 @@ def main():
     cd_len = hash_offset + nslots * HASH_SIZE
     sb_len = 20 + cd_len
 
-    sig_off = align(len(data), 16)
+    # dyld 要求 codeLimit == LC_CODE_SIGNATURE.dataoff
+    # （否则报 "code signature does not cover entire file up to signature"）
+    # 所以签名必须紧贴 codeLimit 写，而不是追加到文件末尾
+    sig_off = code_limit
     total_len = sig_off + sb_len
     fileoff = struct.unpack_from("<Q", data, le_off + 40)[0]
     new_filesize = total_len - fileoff

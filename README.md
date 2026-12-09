@@ -58,8 +58,8 @@ export THEOS=/opt/theos            # 只用它的 SDK 与 ld64 包装器
 产物：
 
 ```
-packages/com.apelin.keyboarddock_1.3.1_iphoneos-arm64e.deb   roothide
-packages/com.apelin.keyboarddock_1.3.1_iphoneos-arm64.deb    rootless（/var/jb）
+packages/com.apelin.keyboarddock_1.3.2_iphoneos-arm64e.deb   roothide
+packages/com.apelin.keyboarddock_1.3.2_iphoneos-arm64.deb    rootless（/var/jb）
 ```
 
 两个包里的 dylib 与偏好面板都是 **arm64 + arm64e 双切片**。
