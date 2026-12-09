@@ -20,7 +20,7 @@ LIPO="${LIPO:-$TCBIN/lipo}"
 LD64="${LD64:-$TCBIN/ld64}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.3.2"
+PKG_VER="1.3.3"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 
@@ -47,14 +47,24 @@ build_variant() {
   mkdir -p "$dl" "$pb" "$pl" "$stage/DEBIAN"
 
   # ---- tweak dylib
+  # 先编译成 .o，再用 ld64 以 arm64 + 链式修复(-fixup_chains) 链接。
+  # 链式修复是 arm64e 镜像的标准格式（原版 NiceLogX 的 arm64e 切片就是它）；
+  # ld64.lld 的经典 bind opcode 流在 arm64e 进程里会被 dyld 判成 bad bind opcode。
   local slices=""
   for a in $archs; do
+    local objdir="$out/obj-tweak-$a"; mkdir -p "$objdir"
+    local objs=""
+    for src in Sources/*.m; do
+      local o="$objdir/$(basename "$src").o"
+      "$CLANG" -target "$a-apple-ios15.0" -isysroot "$SDK" -c -fobjc-arc -O2 \
+        -fvisibility=hidden -ISources -Ivendor $defs "$src" -o "$o"
+      objs="$objs $o"
+    done
     # shellcheck disable=SC2086
-    "$CLANG" -target "$a-apple-ios15.0" -isysroot "$SDK" -dynamiclib -fobjc-arc -O2 \
-      -fvisibility=hidden -ISources -Ivendor $defs \
+    "$LD64" -arch arm64 -platform_version ios 15.0 16.5 -syslibroot "$SDK" \
+      -dylib -fixup_chains -adhoc_codesign -install_name "$instname" \
       -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
-      -install_name "$instname" -fuse-ld="$LD64" -Wl,-adhoc_codesign \
-      -o "$out/$TWEAK.$a.raw" Sources/*.m
+      -lobjc -lSystem -o "$out/$TWEAK.$a.raw" $objs
     python3 "$ROOT/tools/macho-fix.py" "$out/$TWEAK.$a.raw" "$out/$TWEAK.$a" "$PKG_ID.$TWEAK" "$a" >/dev/null
     slices="$slices $out/$TWEAK.$a"
   done
@@ -66,12 +76,19 @@ build_variant() {
   # ---- preference bundle
   slices=""
   for a in $archs; do
+    local objdir="$out/obj-prefs-$a"; mkdir -p "$objdir"
+    local objs=""
+    for src in SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m Sources/KBButtons.m; do
+      local o="$objdir/$(basename "$src").o"
+      "$CLANG" -target "$a-apple-ios15.0" -isysroot "$SDK" -c -fobjc-arc -O2 \
+        -fvisibility=hidden -ISources -ISourcesPrefs -Ivendor -Ivendor/prefsinclude $defs "$src" -o "$o"
+      objs="$objs $o"
+    done
     # shellcheck disable=SC2086
-    "$CLANG" -target "$a-apple-ios15.0" -isysroot "$SDK" -bundle -fobjc-arc -O2 \
-      -fvisibility=hidden -ISources -ISourcesPrefs -Ivendor -Ivendor/prefsinclude $defs \
-      -framework UIKit -framework Foundation -Fvendor -framework Preferences \
-      -fuse-ld="$LD64" -Wl,-adhoc_codesign \
-      -o "$out/$PREFS.$a.raw" SourcesPrefs/*.m Sources/KBSettings.m Sources/KBStore.m Sources/KBButtons.m
+    "$LD64" -arch arm64 -platform_version ios 15.0 16.5 -syslibroot "$SDK" \
+      -bundle -fixup_chains -adhoc_codesign -Fvendor -framework Preferences \
+      -framework UIKit -framework Foundation -lobjc -lSystem \
+      -o "$out/$PREFS.$a.raw" $objs
     python3 "$ROOT/tools/macho-fix.py" "$out/$PREFS.$a.raw" "$out/$PREFS.$a" "$PKG_ID.$PREFS" "$a" >/dev/null
     slices="$slices $out/$PREFS.$a"
   done

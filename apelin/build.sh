@@ -6,7 +6,7 @@ set -eu
 : "${APELIN_PREFIX?}"
 
 PKG_ID="com.apelin.keyboarddock"
-PKG_VER="1.3.2"
+PKG_VER="1.3.3"
 TWEAK="KBDock"
 PREFS="KBDockPrefs"
 

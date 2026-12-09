@@ -58,13 +58,15 @@ export THEOS=/opt/theos            # 只用它的 SDK 与 ld64 包装器
 产物：
 
 ```
-packages/com.apelin.keyboarddock_1.3.2_iphoneos-arm64e.deb   roothide
-packages/com.apelin.keyboarddock_1.3.2_iphoneos-arm64.deb    rootless（/var/jb）
+packages/com.apelin.keyboarddock_1.3.3_iphoneos-arm64e.deb   roothide
+packages/com.apelin.keyboarddock_1.3.3_iphoneos-arm64.deb    rootless（/var/jb）
 ```
 
 两个包里的 dylib 与偏好面板都是 **arm64 + arm64e 双切片**。
 
 > Linux 的 `ld64.lld` 不认 arm64e，链接产物永远是 `cpusubtype=0`（arm64 ALL），
+> 且它的经典 bind opcode 流在 arm64e 进程里会被 dyld 判成 `bad bind opcode 0x00`，
+> 所以链接改成 `-fixup_chains`（链式修复，和 Apple 给 arm64e 切片用的格式一致）。
 > dyld 在 arm64e 进程（SpringBoard / Preferences）里会报
 > `missing compatible architecture (have 'arm64', need 'arm64e')` 直接拒绝加载。
 > 所以 `tools/macho-fix.py` 会在链接后把 Mach-O 头改成 arm64e 并按
